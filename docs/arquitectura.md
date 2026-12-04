@@ -1,5 +1,16 @@
 # Arquitectura
 
+El repo es un monorepo con dos proyectos que todavía no se hablan:
+
+| Carpeta | Qué es | Stack |
+| --- | --- | --- |
+| `frontend/` | La PWA que se usa hoy, offline, con los datos en el teléfono | TypeScript 7, Vite 8, Bootstrap, IndexedDB |
+| `backend/` | La API que va a guardar los datos por usuario (fase 2) | Java 25, Spring Boot 4.2, Postgres 17, Flyway |
+
+En la fase 3 el frontend sincroniza con la API sin dejar de funcionar offline ([ADR 0002](adr/0002-offline-con-sync.md)).
+
+## Frontend
+
 La app es una PWA offline: todo se guarda en el teléfono (IndexedDB) y funciona sin conexión. El código está en capas y cada capa solo conoce a la de abajo.
 
 ```mermaid
@@ -30,29 +41,29 @@ flowchart TD
     idb -. implementa .-> interfaces
 ```
 
-## Capas
+### Capas
 
 | Capa | Carpeta | Puede usar | No puede usar |
 | --- | --- | --- | --- |
-| Datos | `src/datos/` | IndexedDB, localStorage | dominio, UI |
-| Dominio | `src/dominio/` | interfaces de `src/datos/`, `src/util/` | DOM, pantallas, `new Date()` directo |
-| UI | `src/ui/`, `src/pantallas/` | dominio (a través del `Contexto`), DOM | IndexedDB directo |
-| Composición | `src/main.ts` | todo | — |
+| Datos | `frontend/src/datos/` | IndexedDB, localStorage | dominio, UI |
+| Dominio | `frontend/src/dominio/` | interfaces de `frontend/src/datos/`, `frontend/src/util/` | DOM, pantallas, `new Date()` directo |
+| UI | `frontend/src/ui/`, `frontend/src/pantallas/` | dominio (a través del `Contexto`), DOM | IndexedDB directo |
+| Composición | `frontend/src/main.ts` | todo | — |
 
 El dominio no toca el DOM, así que sirve tal cual el día que la interfaz pase a Angular.
 
-## Patrones de diseño
+### Patrones de diseño
 
 | Patrón | Dónde | Para qué |
 | --- | --- | --- |
-| Repository | `src/datos/repositorios.ts` | El resto de la app no sabe que hay IndexedDB. Un backend implementa las mismas interfaces. |
+| Repository | `frontend/src/datos/repositorios.ts` | El resto de la app no sabe que hay IndexedDB. Un backend implementa las mismas interfaces. |
 | Factory | `crearRepositorios()`, `crearDominio()`, `crearCarrusel()` | Un solo lugar decide qué implementación se usa y cómo se arma. |
 | Inyección de dependencias | constructores de los servicios | Cada servicio recibe repositorios, reloj, eventos y semilla. Los tests le pasan un reloj fijo y una base en memoria. |
-| Observer | `BusEventos` (`src/dominio/eventos.ts`) | Los servicios avisan `datos-cambiaron`; `main.ts` redibuja las otras pantallas. Las pantallas no deciden qué refrescar. |
+| Observer | `BusEventos` (`frontend/src/dominio/eventos.ts`) | Los servicios avisan `datos-cambiaron`; `main.ts` redibuja las otras pantallas. Las pantallas no deciden qué refrescar. |
 | Strategy | modos del formulario de ejercicio (`pantallas/rutinas/modosFormulario.ts`), lectores de rutas (`ui/rutas.ts`), reglas de frases y de respaldo | Cada variante es un objeto o función chica, sin `if` encadenados. |
-| Result | `Resultado<T, E>` (`src/dominio/resultado.ts`) | Las validaciones devuelven `{ ok, valor }` o `{ ok, error }` en vez de mezclar `string`, `undefined` y excepciones. |
+| Result | `Resultado<T, E>` (`frontend/src/dominio/resultado.ts`) | Las validaciones devuelven `{ ok, valor }` o `{ ok, error }` en vez de mezclar `string`, `undefined` y excepciones. |
 
-## SOLID, en concreto
+### SOLID, en concreto
 
 - **S (una responsabilidad):** el viejo `GestorRutinas` (~450 líneas) se partió en `RutinaService` (rutinas y días), `EjercicioService` (catálogo) e `InicializadorRutinas` (primer uso y migración). La pantalla de rutinas (~640 líneas) se partió en un archivo por pantalla.
 - **O (abierto/cerrado):** agregar una regla de frases o de respaldo es agregar una función a una lista. Agregar una ruta es una entrada en `LECTORES`.
@@ -60,11 +71,11 @@ El dominio no toca el DOM, así que sirve tal cual el día que la interfaz pase 
 - **I (interfaces chicas):** `Entrenamiento` no depende de todo `RutinaService`, solo de `ProveedorRutinaActiva` (`activa()` y `activaCompleta()`).
 - **D (inversión de dependencias):** el dominio depende de interfaces (`Repositorios`, `Reloj`) y no de IndexedDB ni del reloj del sistema.
 
-## Límites
+### Límites
 
-Todos los límites están en `src/dominio/limites.ts`: largo de nombres, notas y repeticiones objetivo, series por ejercicio, peso (0–999 kg), repeticiones por serie (1–999) y tamaño máximo del respaldo (5 MB). Los usan las validaciones, los steppers, el guardado de series (que acota por las dudas) y el validador de respaldos. En la fase 2 se repiten como restricciones de la base de datos.
+Todos los límites están en `frontend/src/dominio/limites.ts`: largo de nombres, notas y repeticiones objetivo, series por ejercicio, peso (0–999 kg), repeticiones por serie (1–999) y tamaño máximo del respaldo (5 MB). Los usan las validaciones, los steppers, el guardado de series (que acota por las dudas) y el validador de respaldos. Se repiten en la API (`backend/.../comun/Limites.java`) y como restricciones `CHECK` de la base.
 
-## Calidad
+### Calidad
 
 | Comando | Qué hace |
 | --- | --- |
@@ -73,5 +84,85 @@ Todos los límites están en `src/dominio/limites.ts`: largo de nombres, notas y
 | `npm test` | Vitest en Node, con `fake-indexeddb`. |
 | `npm run coverage` | Cobertura del dominio, los datos y las utilidades, con umbral mínimo (85 % de líneas, 80 % de ramas). |
 | `npm run build` | Tipos, lint, tests y el build de producción. |
+
+## Backend
+
+API REST en `/api/v1` (documentada en Swagger UI, `/swagger-ui.html`). Guarda lo mismo que la app, por usuario, con los mismos ids que genera la app ([ADR 0005](adr/0005-ids-de-texto-por-usuario.md)).
+
+```mermaid
+flowchart LR
+    subgraph feature["Cada feature: ejercicios, rutinas, sesiones, respaldo"]
+        api["api/<br/>controllers + DTOs record"]
+        app["application/<br/>services (reglas, transacciones)"]
+        dom["domain/<br/>entidades JPA + repositorios"]
+    end
+    comun["comun/<br/>Limites, errores ProblemDetail,<br/>UsuarioActual, entidad base"]
+    usuarios["usuarios/<br/>Usuario, UsuarioFijoLocal"]
+    pg[("Postgres 17<br/>esquema de Flyway")]
+
+    api --> app --> dom --> pg
+    api --> comun
+    app --> comun
+    usuarios -. implementa UsuarioActual .-> comun
+```
+
+### Capas por feature
+
+Los paquetes se arman por feature y, dentro, en tres capas ([ADR 0006](adr/0006-capas-por-feature.md)). [ArchUnit](../backend/src/test/java/com/rutinagym/arquitectura/ArquitecturaTest.java) las verifica en cada build:
+
+| Capa | Puede usar | No puede usar |
+| --- | --- | --- |
+| `api` | `application`, `domain` (para armar DTOs), `comun` | repositorios |
+| `application` | `domain`, `comun` | `api` |
+| `domain` | `comun`, JPA | `api`, `application`, Spring Web |
+| `comun` | — | ninguna feature |
+
+Además, las features no tienen dependencias en ciclo.
+
+### Reglas del negocio
+
+Las mismas que en el frontend, en los services:
+- La primera rutina queda activa; activar una apaga las demás (y un índice único parcial en la base lo garantiza).
+- No se puede borrar la única rutina ni la activa.
+- Borrar un ejercicio con historial lo saca de las rutinas pero lo conserva. Sin historial, se borra.
+- Un día no se muda de rutina, y un ejercicio de rutina toma la rutina de su día.
+- Una sesión puede apuntar a una rutina que ya no existe: es historial (por eso `sesiones.rutina_id` no tiene clave foránea).
+
+### Base de datos
+
+El esquema lo maneja solo Flyway (`backend/src/main/resources/db/migration/`); Hibernate solo lo valida al arrancar.
+
+- **Clave primaria `(usuario_id, id)`** en todas las tablas, con el id de texto que genera la app. Las claves foráneas también son compuestas, así que un usuario no puede apuntar a datos de otro aunque sepa el id.
+- **Borrado lógico:** `deleted_at` en vez de `DELETE`, para que un borrado llegue a los otros dispositivos en la fase 3.
+- **Cursor de sincronización:** un trigger le pone a cada fila insertada o modificada un `change_seq` de una secuencia global. La fase 3 va a pedir "lo que cambió después de N".
+- **Límites como `CHECK`:** los mismos de `limites.ts` (nombre ≤ 60 caracteres, series 1–10, peso 0–999 con 2 decimales, etc.). Si algo se escapa de la validación de la API, la base lo frena.
+- `sesiones.tecnica` es `jsonb` y `sesiones.completados` es `varchar(100)[]`, igual que en la app.
+
+### Errores
+
+Todos salen como `ProblemDetail` (RFC 9457) con mensajes en castellano:
+
+| Código | Cuándo | Ejemplo de `detail` |
+| --- | --- | --- |
+| 400 | Validación (con un mapa `errores` campo → mensaje) o respaldo inválido | "Hay series de ejercicios que no existen." |
+| 404 | El id no existe (o está borrado) | "No existe un ejercicio con id «x»." |
+| 409 | Una regla del negocio o una restricción de la base | "No se puede eliminar la rutina activa. Activá otra primero." |
+
+### Usuario
+
+Los services piden el usuario a `UsuarioActual`, una interfaz. Hoy, con el perfil `local`, la implementa `UsuarioFijoLocal` (un usuario de desarrollo). En la fase 4 la implementa el que lee el token de Google, sin tocar los services.
+
+### Calidad
+
+`./mvnw verify` corre todo:
+
+| Qué | Cómo |
+| --- | --- |
+| Unitarios | Services con repositorios simulados (Mockito) y reloj fijo; validador de respaldos; límites. |
+| Base real | `@DataJpaTest` con Testcontainers (Postgres 17): `CHECK` en el borde ±1, una sola rutina activa, claves foráneas, aislamiento entre usuarios, borrado lógico, `change_seq`, `jsonb` y arrays. |
+| HTTP | `@WebMvcTest` con `MockMvcTester`: códigos, forma de los errores, emojis en el límite de 60. |
+| Punta a punta | `@SpringBootTest` + Testcontainers: flujo completo, `PUT` idempotente, y un respaldo de la app que se importa y se vuelve a exportar igual. |
+| Arquitectura | ArchUnit (ver arriba). |
+| Cobertura | JaCoCo: el build falla si `application` + `domain` bajan del 80 % de líneas. |
 
 Las decisiones de diseño están en [`docs/adr/`](adr/).

@@ -1,0 +1,10 @@
+# Finales de línea LF en el repo y en la copia de trabajo (Biome y mvnw los
+# necesitan), salvo los scripts de Windows.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.jar binary

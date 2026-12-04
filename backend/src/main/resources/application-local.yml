@@ -1,0 +1,7 @@
+# Perfil "local": Postgres de docker-compose.yml y un usuario de desarrollo fijo
+# (hasta que llegue el login con Google en la fase 4).
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/rutina
+    username: rutina
+    password: rutina

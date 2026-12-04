@@ -3,3 +3,10 @@ dist
 *.local
 .claude/
 coverage
+
+# Backend (Maven)
+backend/target/
+*.class
+.idea/
+*.iml
+.env

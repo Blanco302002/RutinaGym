@@ -1,0 +1,21 @@
+# Postgres para desarrollo (misma versión mayor que Neon).
+# Uso: docker compose up -d   ·   La API: perfil "local" (ver backend/README.md).
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: rutina
+      POSTGRES_USER: rutina
+      POSTGRES_PASSWORD: rutina # solo para desarrollo local
+    ports:
+      - "5432:5432"
+    volumes:
+      - datos-rutina:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rutina -d rutina"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  datos-rutina:

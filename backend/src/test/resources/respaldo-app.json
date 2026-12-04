@@ -1,0 +1,97 @@
+{
+  "app": "rutina-gym",
+  "version": 2,
+  "exportado": "2026-12-03T21:15:00.000Z",
+  "ejercicios": [
+    { "id": "press_plano", "nombre": "Press plano" },
+    { "id": "remo", "nombre": "Remo con barra 💪" },
+    { "id": "vuelos", "nombre": "Vuelos laterales" }
+  ],
+  "sesiones": [
+    {
+      "id": "2026-12-01_0_rutina-1a2b3c4d",
+      "fecha": "2026-12-01",
+      "dia": 0,
+      "rutina": "Pecho y hombro",
+      "rutinaId": "rutina-1a2b3c4d",
+      "animo": 4,
+      "tecnica": { "press_plano": "bien", "vuelos": "dudosa" },
+      "completados": ["press_plano"],
+      "creada": 1764590400000
+    },
+    {
+      "id": "2026-11-20_2_rutina-borrada",
+      "fecha": "2026-11-20",
+      "dia": 2,
+      "rutina": "Espalda",
+      "rutinaId": "rutina-borrada",
+      "tecnica": {},
+      "completados": [],
+      "creada": 1763640000000
+    }
+  ],
+  "series": [
+    {
+      "id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "sesionId": "2026-12-01_0_rutina-1a2b3c4d",
+      "ejercicioId": "press_plano",
+      "numero": 1,
+      "peso": 62.5,
+      "reps": 8,
+      "fecha": "2026-12-01",
+      "creada": 1764590500000
+    },
+    {
+      "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "sesionId": "2026-11-20_2_rutina-borrada",
+      "ejercicioId": "remo",
+      "numero": 1,
+      "peso": 0,
+      "reps": 999,
+      "fecha": "2026-11-20",
+      "creada": 1763640100000
+    }
+  ],
+  "rutinas": [
+    { "id": "rutina-1a2b3c4d", "nombre": "Push Pull", "activa": true, "creada": 1764000000000 },
+    { "id": "rutina-5e6f7a8b", "nombre": "Full body", "activa": false, "creada": 1764100000000 }
+  ],
+  "dias": [
+    { "id": "rutina-1a2b3c4d_0", "rutinaId": "rutina-1a2b3c4d", "dia": 0, "tipo": "entrenamiento", "nombre": "Pecho y hombro" },
+    { "id": "rutina-1a2b3c4d_6", "rutinaId": "rutina-1a2b3c4d", "dia": 6, "tipo": "descanso", "nombre": "Descanso" },
+    { "id": "rutina-5e6f7a8b_0", "rutinaId": "rutina-5e6f7a8b", "dia": 0, "tipo": "entrenamiento", "nombre": "Todo" }
+  ],
+  "ejerciciosEnRutina": [
+    {
+      "id": "rutina-1a2b3c4d_0_0",
+      "diaId": "rutina-1a2b3c4d_0",
+      "rutinaId": "rutina-1a2b3c4d",
+      "ejercicioId": "press_plano",
+      "orden": 0,
+      "series": 4,
+      "reps": "6-10",
+      "notas": "Bajar lento"
+    },
+    {
+      "id": "rutina-1a2b3c4d_0_1",
+      "diaId": "rutina-1a2b3c4d_0",
+      "rutinaId": "rutina-1a2b3c4d",
+      "ejercicioId": "vuelos",
+      "orden": 1,
+      "series": 3,
+      "reps": "al fallo",
+      "notas": ""
+    },
+    {
+      "id": "rutina-5e6f7a8b_0_0",
+      "diaId": "rutina-5e6f7a8b_0",
+      "rutinaId": "rutina-5e6f7a8b",
+      "ejercicioId": "remo",
+      "orden": 0,
+      "series": 10,
+      "reps": "las que pueda",
+      "notas": "Hasta 100 caracteres de notas"
+    }
+  ],
+  "preferencias": { "color": "#3b82f6" }
+}

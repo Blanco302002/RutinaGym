@@ -1,8 +1,19 @@
 # Rutina
 
-PWA de rutina de gimnasio: TypeScript + Vite + Bootstrap, sin backend. Registra peso y repeticiones de cada serie en IndexedDB y muestra la evolución de cada ejercicio. Los tachados son de la semana actual: cada lunes la rutina arranca destildada y el historial queda.
+App de rutina de gimnasio. Registra peso y repeticiones de cada serie y muestra la evolución de cada ejercicio. Los tachados son de la semana actual: cada lunes la rutina arranca destildada y el historial queda.
 
-## Comandos
+| Carpeta | Qué es |
+| --- | --- |
+| [`frontend/`](frontend/) | La PWA (TypeScript + Vite + Bootstrap). Funciona offline, con los datos en IndexedDB. Es la que se publica. |
+| [`backend/`](backend/) | La API (Java 25 + Spring Boot + Postgres) que va a guardar los datos por usuario. Ver [`backend/README.md`](backend/README.md). |
+| [`docs/`](docs/) | [Arquitectura](docs/arquitectura.md) y decisiones de diseño ([`docs/adr/`](docs/adr/)) |
+| `docker-compose.yml` | Postgres para desarrollo |
+
+Por ahora la app no usa la API: la sincronización llega en la fase 3.
+
+## Comandos del frontend
+
+Desde `frontend/`:
 
 ```bash
 npm install        # una vez
@@ -20,13 +31,13 @@ npm run icons      # regenera los íconos de public/icons
 
 Las rutinas se crean, editan y eliminan desde la app: **Ajustes → Rutinas**. Se guardan en IndexedDB (rutina → días → ejercicios en rutina), separadas de la identidad de cada ejercicio, que es la que guarda el historial. Puede haber varias rutinas; una sola está activa.
 
-[`src/rutina.ts`](src/rutina.ts) ya no es la rutina que se usa: es la **semilla**. Se usa la primera vez que se abre esta versión con datos de antes (se arma "Rutina principal" con los mismos ids, así el historial queda conectado), como "Rutina de ejemplo" en un teléfono nuevo, y al importar un respaldo viejo sin rutinas.
+[`src/rutina.ts`](frontend/src/rutina.ts) ya no es la rutina que se usa: es la **semilla**. Se usa la primera vez que se abre esta versión con datos de antes (se arma "Rutina principal" con los mismos ids, así el historial queda conectado), como "Rutina de ejemplo" en un teléfono nuevo, y al importar un respaldo viejo sin rutinas.
 
-Para publicar cambios de código: commit y push a `main`; el workflow de GitHub Actions compila, corre los tests y publica. El teléfono toma la versión nueva la próxima vez que abras la app con conexión.
+Para publicar cambios de código: commit y push a `main`; el workflow de GitHub Actions compila, corre los tests y publica (solo si cambió algo en `frontend/`). El teléfono toma la versión nueva la próxima vez que abras la app con conexión.
 
 ## Colores de la app
 
-Los temas (Azul marino y Rojo) están en [`src/temas-color.ts`](src/temas-color.ts). Para agregar o ajustar uno, editá esa lista: al compilar se convierte en CSS y aparece solo en Ajustes. Hay un test que verifica que cada color tenga buen contraste en modo claro y oscuro.
+Los temas (Azul marino y Rojo) están en [`src/temas-color.ts`](frontend/src/temas-color.ts). Para agregar o ajustar uno, editá esa lista: al compilar se convierte en CSS y aparece solo en Ajustes. Hay un test que verifica que cada color tenga buen contraste en modo claro y oscuro.
 
 ## Pasarla al iPhone
 
@@ -40,7 +51,9 @@ iOS solo activa el service worker (modo offline) si la página viene por **HTTPS
 
 > Los datos de la app instalada son independientes de los del navegador. Si la borrás de la pantalla de inicio, se borra todo: exportá un respaldo desde Ajustes antes.
 
-## Estructura
+## Estructura del frontend
+
+Todo dentro de `frontend/`:
 
 | Carpeta / archivo | Qué hace |
 | --- | --- |
@@ -54,6 +67,5 @@ iOS solo activa el service worker (modo offline) si la página viene por **HTTPS
 | `src/sw.template.js` | Service worker (el build lo completa con la lista de archivos) |
 | `src/temas-color.ts` | Temas de color (único lugar donde se definen) |
 | `tests/` | Tests con Vitest + fake-indexeddb: reglas, casos borde (fechas, límites, nombres raros, respaldos rotos, rutas raras, XSS), repositorios y migración |
-| `docs/` | [Arquitectura](docs/arquitectura.md) (capas, patrones, SOLID) y decisiones de diseño en [`docs/adr/`](docs/adr/) |
 
-El resto de la app solo usa las interfaces de `src/datos/repositorios.ts` (ver [arquitectura](docs/arquitectura.md)). Un backend futuro implementa esas mismas interfaces (por ejemplo con `fetch`) y se cambia `crearRepositorios()` en `src/datos/index.ts`.
+El resto de la app solo usa las interfaces de `src/datos/repositorios.ts` (ver [arquitectura](docs/arquitectura.md)). En la fase 3, una implementación que habla con la API cumple esas mismas interfaces y se elige en `crearRepositorios()` (`src/datos/index.ts`).
