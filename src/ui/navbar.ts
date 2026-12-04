@@ -34,10 +34,7 @@ export interface BarraNavegacion {
   posicionar(posicion: number, animado: boolean): void;
 }
 
-export function crearBarraNavegacion(
-  contenedor: HTMLElement,
-  alElegir: (destino: Destino) => void,
-): BarraNavegacion {
+export function crearBarraNavegacion(contenedor: HTMLElement, alElegir: (destino: Destino) => void): BarraNavegacion {
   const nav = document.createElement('nav');
   nav.className = 'barra-nav';
   nav.setAttribute('aria-label', 'Navegación principal');

@@ -6,9 +6,9 @@ import { escapar, numero } from '../util/formato';
 import { NOMBRE_ANIMO, cabecera, insigniaTecnica, vacio } from '../ui/componentes';
 import type { Pantalla } from '../ui/contexto';
 import { carita } from '../ui/iconos';
-import { volver, type Ruta } from '../ui/router';
+import { hash, type RutaDe, volver } from '../ui/router';
 
-export const pantallaSesion: Pantalla<Extract<Ruta, { pantalla: 'sesion' }>> = async (contenedor, ctx, ruta) => {
+export const pantallaSesion: Pantalla<RutaDe<'sesion'>> = async (contenedor, ctx, ruta) => {
   const [sesion, series, catalogo] = await Promise.all([
     ctx.repos.sesiones.obtener(ruta.id),
     ctx.repos.series.obtenerPorSesion(ruta.id),
@@ -43,7 +43,7 @@ export const pantallaSesion: Pantalla<Extract<Ruta, { pantalla: 'sesion' }>> = a
           : '<p class="nota">Hecho</p>';
         return `
           <li class="tarjeta">
-            <a class="tarjeta-titulo" href="#/ejercicio/${encodeURIComponent(id)}">${escapar(nombres.get(id) ?? id)}</a>
+            <a class="tarjeta-titulo" href="${hash('ejercicio', id)}">${escapar(nombres.get(id) ?? id)}</a>
             ${insigniaTecnica(sesion.tecnica[id])}
             ${filas}
           </li>`;

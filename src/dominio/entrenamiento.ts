@@ -9,7 +9,10 @@
 import type { Animo, Repositorios, Serie, Sesion, Tecnica } from '../datos';
 import { fechaTexto, lunesDe, sumarDias } from '../util/fechas';
 import { siguienteNumero } from './estadisticas';
-import type { GestorRutinas } from './rutinas';
+import { type BusEventos, DATOS_CAMBIARON } from './eventos';
+import { serieDentroDeLimites } from './limites';
+import type { Reloj } from './reloj';
+import type { ProveedorRutinaActiva } from './rutinas';
 
 export interface Semana {
   lunes: string;
@@ -39,10 +42,12 @@ export interface EstadoDeCarga {
 export class Entrenamiento {
   constructor(
     private readonly repos: Repositorios,
-    private readonly rutinas: GestorRutinas,
+    private readonly rutinas: ProveedorRutinaActiva,
+    private readonly reloj: Reloj,
+    private readonly eventos: BusEventos,
   ) {}
 
-  async semana(hoy = new Date()): Promise<Semana> {
+  async semana(hoy = this.reloj.ahora()): Promise<Semana> {
     const lunes = lunesDe(hoy);
     const [activa, sesiones] = await Promise.all([
       this.rutinas.activa(),
@@ -57,7 +62,7 @@ export class Entrenamiento {
   }
 
   /** Devuelve la sesión de esta semana para ese día, o la crea con fecha de hoy. */
-  async asegurarSesion(dia: number, hoy = new Date()): Promise<Sesion> {
+  async asegurarSesion(dia: number, hoy = this.reloj.ahora()): Promise<Sesion> {
     const semana = await this.semana(hoy);
     const existente = this.sesionDelDia(semana, dia);
     if (existente) return existente;
@@ -71,12 +76,13 @@ export class Entrenamiento {
       rutina: rutina?.dias[dia]?.dia.nombre ?? '',
       rutinaId: rutina?.rutina.id,
       // El ánimo es del día: si ya lo contesté en otra sesión de hoy, se hereda.
-      animo: semana.sesiones.find((s) => s.fecha === fecha && s.animo)?.animo,
+      animo: this.animoDeHoy(semana, hoy),
       tecnica: {},
       completados: [],
-      creada: Date.now(),
+      creada: this.reloj.ahora().getTime(),
     };
     await this.repos.sesiones.guardar(sesion);
+    this.eventos.publicar(DATOS_CAMBIARON);
     return sesion;
   }
 
@@ -85,7 +91,7 @@ export class Entrenamiento {
     return series.filter((s) => s.ejercicioId === ejercicioId);
   }
 
-  async estadoDeCarga(dia: number, ejercicioId: string, hoy = new Date()): Promise<EstadoDeCarga> {
+  async estadoDeCarga(dia: number, ejercicioId: string, hoy = this.reloj.ahora()): Promise<EstadoDeCarga> {
     const sesion = this.sesionDelDia(await this.semana(hoy), dia);
     const historial = await this.repos.series.obtenerHistorial(ejercicioId);
     const deHoy = historial.filter((s) => s.sesionId === sesion?.id).sort((a, b) => a.numero - b.numero);
@@ -98,17 +104,17 @@ export class Entrenamiento {
     };
   }
 
-  async guardarSerie(dia: number, ejercicioId: string, peso: number, reps: number, hoy = new Date()) {
+  async guardarSerie(dia: number, ejercicioId: string, peso: number, reps: number, hoy = this.reloj.ahora()) {
     const sesion = await this.asegurarSesion(dia, hoy);
     const numero = siguienteNumero(await this.seriesDe(sesion.id, ejercicioId));
     const serie = await this.repos.series.guardarSerie({
       sesionId: sesion.id,
       ejercicioId,
       numero,
-      peso,
-      reps,
+      ...serieDentroDeLimites(peso, reps),
       fecha: fechaTexto(hoy),
     });
+    this.eventos.publicar(DATOS_CAMBIARON);
     return { serie, sesion, cantidad: numero };
   }
 
@@ -117,6 +123,7 @@ export class Entrenamiento {
     const ultima = (await this.seriesDe(sesionId, ejercicioId)).at(-1);
     if (!ultima) return;
     await this.repos.series.eliminarSerie(ultima.id);
+    this.eventos.publicar(DATOS_CAMBIARON);
     await this.modificar(sesionId, (s) => {
       s.completados = s.completados.filter((id) => id !== ejercicioId);
       delete s.tecnica[ejercicioId];
@@ -131,7 +138,7 @@ export class Entrenamiento {
     });
   }
 
-  async alternarCompletado(dia: number, ejercicioId: string, hoy = new Date()): Promise<void> {
+  async alternarCompletado(dia: number, ejercicioId: string, hoy = this.reloj.ahora()): Promise<void> {
     const sesion = await this.asegurarSesion(dia, hoy);
     await this.modificar(sesion.id, (s) => {
       s.completados = s.completados.includes(ejercicioId)
@@ -141,12 +148,12 @@ export class Entrenamiento {
   }
 
   /** Ánimo contestado hoy en cualquier sesión. */
-  animoDeHoy(semana: Semana, hoy = new Date()): Animo | undefined {
+  animoDeHoy(semana: Semana, hoy = this.reloj.ahora()): Animo | undefined {
     const fecha = fechaTexto(hoy);
     return semana.sesiones.find((s) => s.fecha === fecha && s.animo)?.animo;
   }
 
-  async registrarAnimo(dia: number, animo: Animo, hoy = new Date()): Promise<void> {
+  async registrarAnimo(dia: number, animo: Animo, hoy = this.reloj.ahora()): Promise<void> {
     const sesion = await this.asegurarSesion(dia, hoy);
     await this.modificar(sesion.id, (s) => {
       s.animo = animo;
@@ -158,5 +165,6 @@ export class Entrenamiento {
     if (!sesion) return;
     cambio(sesion);
     await this.repos.sesiones.guardar(sesion);
+    this.eventos.publicar(DATOS_CAMBIARON);
   }
 }

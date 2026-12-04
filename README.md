@@ -8,7 +8,10 @@ PWA de rutina de gimnasio: TypeScript + Vite + Bootstrap, sin backend. Registra 
 npm install        # una vez
 npm run dev        # desarrollo en http://localhost:5173 (sin service worker)
 npm test           # tests de lógica (Vitest, corren en Node)
-npm run build      # tipos + tests + genera dist/ (la app lista para instalar)
+npm run coverage   # tests con cobertura del dominio y los datos (umbral mínimo)
+npm run lint       # Biome: lint, complejidad y formato
+npm run format     # aplica el formato de Biome
+npm run build      # tipos + lint + tests + genera dist/ (la app lista para instalar)
 npm run preview    # sirve dist/ en http://localhost:4173
 npm run icons      # regenera los íconos de public/icons
 ```
@@ -45,11 +48,12 @@ iOS solo activa el service worker (modo offline) si la página viene por **HTTPS
 | `src/datos/` | Modelos (`Ejercicio`, `Rutina`, `DiaRutina`, `EjercicioEnRutina`, `Sesion`, `Serie`) e interfaces de repositorios |
 | `src/datos/indexeddb/` | Implementación de los repositorios con IndexedDB (base v2) |
 | `src/datos/index.ts` | Elige la implementación (para un backend, cambiar solo acá) |
-| `src/dominio/` | Reglas: rutinas (crear, duplicar, eliminar, migración), sesión de la semana, estadísticas, frases, respaldo, cronómetro |
-| `src/pantallas/` | Rutina (hoy), Historial, Sesión, Evolución, Cronómetro, Ajustes y los editores de rutinas |
-| `src/ui/` | Barra de navegación, carrusel de pantallas, router, modal de series, diálogo, bienvenida, stepper, íconos |
+| `src/dominio/` | Reglas, sin DOM. `crearDominio()` arma los servicios: `RutinaService`, `EjercicioService`, `InicializadorRutinas` (en `rutinas/`), `Entrenamiento`, `RespaldoService`. Además estadísticas, frases, cronómetro, validaciones, `limites.ts`, `Resultado`, `Reloj` y el bus de eventos |
+| `src/pantallas/` | Rutina (hoy), Historial, Sesión, Evolución, Cronómetro, Ajustes y los editores de rutinas (`rutinas/`, un archivo por pantalla) |
+| `src/ui/` | Coordinador de pantallas, carrusel, barra, rutas (puras) y router (navegación), modal de series, diálogo, bienvenida, stepper, íconos |
 | `src/sw.template.js` | Service worker (el build lo completa con la lista de archivos) |
 | `src/temas-color.ts` | Temas de color (único lugar donde se definen) |
-| `tests/` | Tests con Vitest + fake-indexeddb: reinicio semanal, respaldo, frases, repositorios, rutinas y migración, colores, cronómetro, gesto del carrusel |
+| `tests/` | Tests con Vitest + fake-indexeddb: reglas, casos borde (fechas, límites, nombres raros, respaldos rotos, rutas raras, XSS), repositorios y migración |
+| `docs/` | [Arquitectura](docs/arquitectura.md) (capas, patrones, SOLID) y decisiones de diseño en [`docs/adr/`](docs/adr/) |
 
-El resto de la app solo usa las interfaces de `src/datos/repositorios.ts`. Un backend futuro implementa esas mismas interfaces (por ejemplo con `fetch`) y se cambia `crearRepositorios()` en `src/datos/index.ts`.
+El resto de la app solo usa las interfaces de `src/datos/repositorios.ts` (ver [arquitectura](docs/arquitectura.md)). Un backend futuro implementa esas mismas interfaces (por ejemplo con `fetch`) y se cambia `crearRepositorios()` en `src/datos/index.ts`.

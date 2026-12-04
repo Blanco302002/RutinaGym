@@ -1,15 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CronometroLocalStorage } from '../src/datos/preferencias';
-import {
-  EN_CERO,
-  angulos,
-  empezar,
-  fase,
-  formatear,
-  pausar,
-  reiniciar,
-  transcurrido,
-} from '../src/dominio/cronometro';
+import { EN_CERO, angulos, empezar, fase, formatear, pausar, reiniciar, transcurrido } from '../src/dominio/cronometro';
 import { localStorageFalso } from './ayudantes';
 
 const INICIO = new Date(2026, 9, 23, 18, 0, 0);
@@ -142,5 +133,29 @@ describe('Cronómetro guardado en el teléfono', () => {
     vi.stubGlobal('localStorage', localStorageFalso({ 'rutina:cronometro': '{"corriendo":"si"' }));
 
     expect(new CronometroLocalStorage().obtener()).toEqual(EN_CERO);
+  });
+
+  it('con horas acumuladas los minutos siguen de largo (3 h = 180 min)', () => {
+    let estado = empezar(EN_CERO);
+    pasan(3 * 60 * 60_000 + 5_000);
+    estado = pausar(estado);
+    expect(formatear(transcurrido(estado))).toBe('180:05,00');
+  });
+
+  it('si el reloj va para atrás estando pausado, el tiempo no cambia', () => {
+    let estado = empezar(EN_CERO);
+    pasan(10_000);
+    estado = pausar(estado);
+    pasan(-60_000);
+    expect(transcurrido(estado)).toBe(10_000);
+  });
+
+  it('reanudar con el reloj atrasado no resta lo que ya había', () => {
+    let estado = empezar(EN_CERO);
+    pasan(10_000);
+    estado = pausar(estado);
+    estado = empezar(estado);
+    pasan(-5_000);
+    expect(transcurrido(estado)).toBe(10_000);
   });
 });

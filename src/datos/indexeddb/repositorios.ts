@@ -194,7 +194,8 @@ class SerieRepositoryIDB implements SerieRepository {
     series.sort(porOrden); // ejercicios en el orden en que se cargaron (no el de los ids)
     const resumen: Record<string, ResumenSesion> = {};
     for (const s of series) {
-      const r = (resumen[s.sesionId] ??= { series: 0, ejercicios: [] });
+      resumen[s.sesionId] ??= { series: 0, ejercicios: [] };
+      const r = resumen[s.sesionId];
       r.series++;
       if (!r.ejercicios.includes(s.ejercicioId)) r.ejercicios.push(s.ejercicioId);
     }

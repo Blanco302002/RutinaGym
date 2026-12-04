@@ -10,7 +10,7 @@ import { NOMBRE_ANIMO, insigniaTecnica, vacio } from '../ui/componentes';
 import type { Contexto, Pantalla } from '../ui/contexto';
 import { carita, icono } from '../ui/iconos';
 import { abrirModalSerie } from '../ui/modalSerie';
-import { navegar } from '../ui/router';
+import { hash, navegar } from '../ui/router';
 
 const INICIALES = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const UMBRAL_DESLIZAR = 80;
@@ -34,8 +34,15 @@ function completo(dia: DiaCompleto | undefined, sesion?: Sesion): boolean {
   return dia.ejercicios.every(({ ejercicio }) => sesion?.completados.includes(ejercicio.id));
 }
 
-function renderCabecera(rutina: RutinaCompleta | undefined, semana: Semana, sesion: Sesion | undefined, hoy: Date): string {
+/** `sesionDe`: la sesión de esta semana de cada día (la del seleccionado y las de los tildes). */
+function renderCabecera(
+  rutina: RutinaCompleta | undefined,
+  semana: Semana,
+  sesionDe: (dia: number) => Sesion | undefined,
+  hoy: Date,
+): string {
   const dia = rutina?.dias[seleccionado];
+  const sesion = sesionDe(seleccionado);
   const descanso = esDescanso(dia);
   const esHoy = seleccionado === indiceDia(hoy);
   const etiquetaFecha = fechaCorta(sumarDias(semana.lunes, seleccionado));
@@ -73,12 +80,11 @@ function renderCabecera(rutina: RutinaCompleta | undefined, semana: Semana, sesi
       </div>
       <nav class="container dias" aria-label="Días de la semana">
         ${NOMBRES_DIAS.map((nombre, i) => {
-          const sesionDia = semana.sesiones.find((s) => s.dia === i && s.rutinaId === semana.rutinaId);
           const clases = [
             'dia-btn',
             i === seleccionado ? 'activo' : '',
             i === indiceDia(hoy) ? 'es-hoy' : '',
-            completo(rutina?.dias[i], sesionDia) ? 'hecho' : '',
+            completo(rutina?.dias[i], sesionDe(i)) ? 'hecho' : '',
           ].join(' ');
           return `<button type="button" class="${clases}" data-dia="${i}" aria-label="${nombre}"
                     ${i === seleccionado ? 'aria-current="true"' : ''}>${INICIALES[i]}</button>`;
@@ -118,7 +124,7 @@ function renderLista(dia: DiaCompleto | undefined, sesion: Sesion | undefined, s
   }
   if (!dia.ejercicios.length) {
     return `${vacio('Este día no tiene ejercicios', 'Agregalos desde el editor del día.')}
-      <div class="centrado"><a class="btn-accion" href="#/dia/${encodeURIComponent(dia.dia.id)}">${icono('plus')}<span>Agregar ejercicios</span></a></div>`;
+      <div class="centrado"><a class="btn-accion" href="${hash('dia', dia.dia.id)}">${icono('plus')}<span>Agregar ejercicios</span></a></div>`;
   }
 
   const filas = dia.ejercicios
@@ -162,7 +168,8 @@ export const pantallaHoy: Pantalla = async (contenedor, ctx) => {
 
   const [rutina, semana] = await Promise.all([ctx.rutinas.activaCompleta(), ctx.entrenamiento.semana(hoy)]);
   rutinaActual = rutina;
-  const sesion = ctx.entrenamiento.sesionDelDia(semana, seleccionado);
+  const sesionDe = (d: number) => ctx.entrenamiento.sesionDelDia(semana, d);
+  const sesion = sesionDe(seleccionado);
   const series = sesion ? await ctx.repos.series.obtenerPorSesion(sesion.id) : [];
   const dia = rutina?.dias[seleccionado];
   const preguntarAnimo =
@@ -172,7 +179,7 @@ export const pantallaHoy: Pantalla = async (contenedor, ctx) => {
     !ctx.entrenamiento.animoDeHoy(semana, hoy);
 
   contenedor.innerHTML = `
-    ${renderCabecera(rutina, semana, sesion, hoy)}
+    ${renderCabecera(rutina, semana, sesionDe, hoy)}
     <main class="container contenido">
       ${preguntarAnimo ? renderAnimo() : ''}
       ${renderLista(dia, sesion, series)}
@@ -186,7 +193,7 @@ function irADia(ctx: Contexto, indice: number): void {
   const nuevo = (indice + 7) % 7;
   if (nuevo === seleccionado) return;
   seleccionado = nuevo;
-  ctx.refrescar();
+  ctx.redibujar();
   ctx.arriba();
 }
 
@@ -201,11 +208,90 @@ function abrir(ctx: Contexto, ejercicioId: string): void {
     alCerrar: (cambios) => {
       if (cambios) {
         resaltado = ejercicio.id;
-        ctx.refrescar();
+        ctx.redibujar();
       }
     },
-    alVerEvolucion: (id) => navegar(`#/ejercicio/${encodeURIComponent(id)}`),
+    alVerEvolucion: (id) => navegar(hash('ejercicio', id)),
   });
+}
+
+function responderAnimo(ctx: Contexto, el: HTMLElement): void {
+  el.closest('.animo')?.classList.add('animo--respondido');
+  void ctx.entrenamiento
+    .registrarAnimo(seleccionado, Number(el.dataset.animo) as Animo)
+    .then(() => window.setTimeout(ctx.redibujar, 220));
+}
+
+function tocarEjercicio(ctx: Contexto, el: HTMLElement): void {
+  const id = el.closest<HTMLElement>('[data-id]')?.dataset.id;
+  if (!id) return;
+  if (el.dataset.accion === 'abrir') abrir(ctx, id);
+  if (el.dataset.accion === 'check') void ctx.entrenamiento.alternarCompletado(seleccionado, id).then(ctx.redibujar);
+}
+
+function alTocar(ctx: Contexto, el: HTMLElement): void {
+  if (el.dataset.dia !== undefined) irADia(ctx, Number(el.dataset.dia));
+  else if (el.dataset.animo) responderAnimo(ctx, el);
+  else if (el.dataset.accion === 'hoy') irADia(ctx, indiceDia(new Date()));
+  else tocarEjercicio(ctx, el);
+}
+
+type Gesto = 'nada' | 'horizontal' | 'vertical';
+
+/** Qué gesto es, una vez que el dedo se movió más de 10 px (solo hacia la derecha cuenta como deslizar). */
+function gestoDe(mx: number, my: number): Gesto {
+  if (Math.hypot(mx, my) <= 10) return 'nada';
+  return mx > 0 && Math.abs(mx) > Math.abs(my) ? 'horizontal' : 'vertical';
+}
+
+/**
+ * Deslizar un ejercicio hacia la derecha abre la carga de series.
+ * (Cualquier otro deslizamiento lo maneja el carrusel: cambia de pantalla.)
+ * `alDeslizar` avisa para ignorar el click que el navegador manda al soltar.
+ */
+function hacerDeslizable(fila: HTMLElement, ctx: Contexto, alDeslizar: () => void): void {
+  const tarjeta = fila.querySelector<HTMLElement>('.ejercicio')!;
+  let inicioX = 0;
+  let inicioY = 0;
+  let dx = 0;
+  let modo: Gesto = 'nada';
+
+  tarjeta.addEventListener(
+    'touchstart',
+    (e) => {
+      inicioX = e.touches[0].clientX;
+      inicioY = e.touches[0].clientY;
+      dx = 0;
+      modo = 'nada';
+      tarjeta.style.transition = 'none';
+    },
+    { passive: true },
+  );
+  tarjeta.addEventListener(
+    'touchmove',
+    (e) => {
+      const mx = e.touches[0].clientX - inicioX;
+      if (modo === 'nada') modo = gestoDe(mx, e.touches[0].clientY - inicioY);
+      if (modo !== 'horizontal') return;
+      e.preventDefault(); // que no scrollee mientras desliza
+      dx = Math.max(0, mx);
+      tarjeta.style.transform = `translateX(${Math.min(dx, 140)}px)`;
+      fila.classList.toggle('fila--lista', dx > UMBRAL_DESLIZAR);
+    },
+    { passive: false },
+  );
+  const soltar = () => {
+    tarjeta.style.transition = '';
+    tarjeta.style.transform = '';
+    fila.classList.remove('fila--lista');
+    if (modo === 'horizontal') {
+      alDeslizar();
+      if (dx > UMBRAL_DESLIZAR) abrir(ctx, tarjeta.dataset.id!);
+    }
+    modo = 'nada';
+  };
+  tarjeta.addEventListener('touchend', soltar);
+  tarjeta.addEventListener('touchcancel', soltar);
 }
 
 function conectar(contenedor: HTMLElement, ctx: Contexto): void {
@@ -214,73 +300,16 @@ function conectar(contenedor: HTMLElement, ctx: Contexto): void {
   contenedor.addEventListener('click', (e) => {
     if (ignorarClick) return;
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-accion], [data-dia], [data-animo]');
-    if (!el) return;
-
-    if (el.dataset.dia !== undefined) {
-      irADia(ctx, Number(el.dataset.dia));
-    } else if (el.dataset.animo) {
-      el.closest('.animo')?.classList.add('animo--respondido');
-      void ctx.entrenamiento
-        .registrarAnimo(seleccionado, Number(el.dataset.animo) as Animo)
-        .then(() => window.setTimeout(ctx.refrescar, 220));
-    } else if (el.dataset.accion === 'hoy') {
-      irADia(ctx, indiceDia(new Date()));
-    } else {
-      const id = el.closest<HTMLElement>('[data-id]')?.dataset.id;
-      if (!id) return;
-      if (el.dataset.accion === 'abrir') abrir(ctx, id);
-      if (el.dataset.accion === 'check') {
-        void ctx.entrenamiento.alternarCompletado(seleccionado, id).then(ctx.refrescar);
-      }
-    }
+    if (el) alTocar(ctx, el);
   });
 
-  // Deslizar un ejercicio hacia la derecha: abrir la carga de series.
-  // (Cualquier otro deslizamiento lo maneja main.ts: cambia de pantalla.)
+  const alDeslizar = () => {
+    ignorarClick = true;
+    window.setTimeout(() => {
+      ignorarClick = false;
+    }, 350);
+  };
   for (const fila of contenedor.querySelectorAll<HTMLElement>('.fila--deslizable')) {
-    const tarjeta = fila.querySelector<HTMLElement>('.ejercicio')!;
-    let inicioX = 0;
-    let inicioY = 0;
-    let dx = 0;
-    let modo: 'nada' | 'horizontal' | 'vertical' = 'nada';
-
-    tarjeta.addEventListener(
-      'touchstart',
-      (e) => {
-        inicioX = e.touches[0].clientX;
-        inicioY = e.touches[0].clientY;
-        dx = 0;
-        modo = 'nada';
-        tarjeta.style.transition = 'none';
-      },
-      { passive: true },
-    );
-    tarjeta.addEventListener(
-      'touchmove',
-      (e) => {
-        const mx = e.touches[0].clientX - inicioX;
-        const my = e.touches[0].clientY - inicioY;
-        if (modo === 'nada' && Math.hypot(mx, my) > 10) modo = mx > 0 && Math.abs(mx) > Math.abs(my) ? 'horizontal' : 'vertical';
-        if (modo !== 'horizontal') return;
-        e.preventDefault(); // que no scrollee mientras desliza
-        dx = Math.max(0, mx);
-        tarjeta.style.transform = `translateX(${Math.min(dx, 140)}px)`;
-        fila.classList.toggle('fila--lista', dx > UMBRAL_DESLIZAR);
-      },
-      { passive: false },
-    );
-    const soltar = () => {
-      tarjeta.style.transition = '';
-      tarjeta.style.transform = '';
-      fila.classList.remove('fila--lista');
-      if (modo === 'horizontal') {
-        ignorarClick = true;
-        window.setTimeout(() => (ignorarClick = false), 350);
-        if (dx > UMBRAL_DESLIZAR) abrir(ctx, tarjeta.dataset.id!);
-      }
-      modo = 'nada';
-    };
-    tarjeta.addEventListener('touchend', soltar);
-    tarjeta.addEventListener('touchcancel', soltar);
+    hacerDeslizable(fila, ctx, alDeslizar);
   }
 }

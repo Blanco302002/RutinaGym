@@ -21,7 +21,7 @@
   --nav-espacio: calc(var(--nav-separacion-inferior) + var(--nav-alto) + 20px);
 }
 
-[data-bs-theme='dark'] {
+[data-bs-theme="dark"] {
   --nav-bg: #1c1c1e;
   --nav-seleccion: #3a3a3c;
   --nav-borde: rgba(255, 255, 255, 0.06);

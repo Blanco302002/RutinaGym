@@ -1,17 +1,17 @@
 import type { Repositorios } from '../datos';
-import type { Entrenamiento } from '../dominio/entrenamiento';
-import type { GestorRutinas } from '../dominio/rutinas';
+import type { Dominio } from '../dominio';
 import type { Ruta } from './router';
 
-/** Lo que recibe cada pantalla. */
-export interface Contexto {
+/**
+ * Lo que recibe cada pantalla: los servicios del dominio, los repositorios
+ * (solo para leer) y dos acciones de la UI. Cuando un servicio cambia datos
+ * avisa por el bus de eventos y las otras pantallas se ponen al día solas;
+ * la pantalla actual pide `redibujar()` si se queda donde está.
+ */
+export interface Contexto extends Pick<Dominio, 'rutinas' | 'ejercicios' | 'entrenamiento' | 'respaldo'> {
   repos: Repositorios;
-  entrenamiento: Entrenamiento;
-  rutinas: GestorRutinas;
-  /** Vuelve a dibujar la pantalla actual (manteniendo el scroll) y pone al día las demás. */
-  refrescar(): void;
-  /** Cambiaron datos: pone al día las otras pantallas (la actual la dibuja la navegación). */
-  cambiaronDatos(): void;
+  /** Vuelve a dibujar la pantalla actual (manteniendo el scroll). */
+  redibujar(): void;
   /** Lleva la pantalla actual arriba de todo. */
   arriba(): void;
 }

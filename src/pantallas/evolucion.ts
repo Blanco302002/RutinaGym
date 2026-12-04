@@ -15,12 +15,12 @@ import { escapar, numero } from '../util/formato';
 import { cabecera, insigniaTecnica, vacio } from '../ui/componentes';
 import type { Pantalla } from '../ui/contexto';
 import { icono } from '../ui/iconos';
-import { hash, volver, type Ruta } from '../ui/router';
+import { hash, type RutaDe, volver } from '../ui/router';
 
 // Filtro elegido por ejercicio (se mantiene al ir y volver).
 const filtroPorEjercicio = new Map<string, string | undefined>();
 
-export const pantallaEvolucion: Pantalla<Extract<Ruta, { pantalla: 'ejercicio' }>> = async (contenedor, ctx, ruta) => {
+export const pantallaEvolucion: Pantalla<RutaDe<'ejercicio'>> = async (contenedor, ctx, ruta) => {
   const [historial, sesiones, ejercicio, rutinas, dondeEsta] = await Promise.all([
     ctx.repos.series.obtenerHistorial(ruta.id),
     ctx.repos.sesiones.listar(),

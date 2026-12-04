@@ -73,203 +73,37 @@ export function pantallaMasCercana(posicionCarril: number, ancho: number, cantid
   return Math.min(cantidad - 1, Math.max(0, Math.round(-posicionCarril / ancho)));
 }
 
-export function crearCarrusel(contenedor: HTMLElement, op: OpcionesCarrusel): Carrusel {
-  const raiz = document.createElement('div');
-  raiz.className = 'carrusel';
-  const carril = document.createElement('div');
-  carril.className = 'carril';
-  const paneles = Array.from({ length: op.cantidad }, () => {
-    const panel = document.createElement('div');
-    panel.className = 'panel';
-    carril.append(panel);
-    return panel;
-  });
-  raiz.append(carril);
-  contenedor.append(raiz);
+type Muestra = { x: number; t: number };
 
-  let actual = op.inicial;
-  /** La pantalla que la app ya conoce (para avisarle solo cuando cambia). */
-  let informado = op.inicial;
-  let animando = false;
-  let fin: number | undefined;
-  let alLlegar: (() => void) | undefined;
-  const quietos: (() => void)[] = [];
+/** Velocidad en px/ms entre la primera y la última muestra (positiva = hacia la derecha). */
+export function velocidadDe(muestras: readonly Muestra[]): number {
+  const primera = muestras[0];
+  const ultima = muestras[muestras.length - 1];
+  return (ultima.x - primera.x) / Math.max(1, ultima.t - primera.t);
+}
 
-  const ancho = () => raiz.clientWidth || window.innerWidth;
+/** Lo que el carrusel hace con un gesto, venga del dedo o del mouse. */
+interface ManejadorGesto {
+  empezar(x: number, y: number, origen: Element, t: number): void;
+  /** Devuelve true si el gesto es del carrusel (el que llama evita el scroll). */
+  mover(x: number, y: number, t: number): boolean;
+  soltar(cancelado: boolean): void;
+}
 
-  function pintar(desplazamiento: number, animado: boolean): void {
-    carril.style.transition = animado ? `transform ${DURACION}ms ${CURVA}` : 'none';
-    carril.style.transform = `translate3d(${-actual * ancho() + desplazamiento}px, 0, 0)`;
-    op.alMover(actual - desplazamiento / ancho(), animado);
-  }
-
-  /** Solo la pantalla actual recibe foco y toques; las demás quedan inertes. */
-  function marcarPaneles(): void {
-    paneles.forEach((p, i) => {
-      p.inert = i !== actual;
-      p.dataset.visible = String(i === actual);
-    });
-  }
-
-  /** Corta la espera de una animación en curso (la promesa igual se cumple). */
-  function cortarAnimacion(): void {
-    window.clearTimeout(fin);
-    const pendiente = alLlegar;
-    alLlegar = undefined;
-    pendiente?.();
-  }
-
-  function terminar(): void {
-    animando = false;
-    marcarPaneles();
-    // Se avisa la pantalla final una sola vez, cuando el carrusel quedó quieto.
-    if (actual !== informado) {
-      informado = actual;
-      op.alCambiar(actual);
-    }
-    for (const cb of quietos) cb();
-  }
-
-  function animarA(indice: number): Promise<void> {
-    cortarAnimacion();
-    const desde = actual;
-    actual = indice;
-    // Mientras se mueve, se ven las dos pantallas (para el cronómetro, que se pinta solo si está visible).
-    paneles[desde].dataset.visible = 'true';
-    paneles[indice].dataset.visible = 'true';
-    // La de destino ya recibe toques mientras llega (antes había que esperar la animación).
-    paneles[indice].inert = false;
-    animando = true;
-    pintar(0, true);
-    return new Promise((resolve) => {
-      alLlegar = resolve;
-      // setTimeout y no transitionend: si no hubo movimiento, transitionend no llega.
-      fin = window.setTimeout(() => {
-        alLlegar = undefined;
-        terminar();
-        resolve();
-      }, DURACION + 30);
-    });
-  }
-
-  // ── Gesto ────────────────────────────────────────────────
-
-  // El gesto se arma con touch events en el teléfono (con preventDefault en
-  // cuanto se sabe que es horizontal: Safari no puede cancelarlo a mitad de
-  // camino) y con pointer events solo para el mouse, en la compu.
-
-  interface Gesto {
-    x0: number;
-    y0: number;
-    origen: Element;
-    eje: 'pendiente' | 'horizontal' | 'ignorar';
-    base: number; // clientX desde donde se mide (el punto donde se decidió el eje)
-    /** Dónde estaba el carril al tocar (si se agarró a mitad de una animación). */
-    inicial: number;
-    desplazamiento: number;
-    muestras: { x: number; t: number }[];
-    /** Se cortó una animación al tocar: si el gesto no sigue, hay que terminarla. */
-    interrumpido: boolean;
-  }
-
-  let gesto: Gesto | null = null;
-  let cuadro = 0;
-  let ignorarClick = false;
-
-  function bloqueado(): boolean {
-    return document.body.classList.contains('modal-abierto') || document.body.classList.contains('dialogo-abierto');
-  }
-
-  function empezar(x: number, y: number, origen: Element, t: number): void {
-    if (bloqueado()) return;
-    let inicial = 0;
-    let interrumpido = false;
-    if (animando) {
-      // Agarrarlo en movimiento: se frena donde está y el dedo sigue desde ahí,
-      // midiendo desde la pantalla que más se ve en ese momento.
-      cortarAnimacion();
-      const posicion = new DOMMatrix(getComputedStyle(carril).transform).m41;
-      actual = pantallaMasCercana(posicion, ancho(), op.cantidad);
-      inicial = desplazamientoActual(posicion, actual, ancho());
-      pintar(inicial, false);
-      interrumpido = true;
-    }
-    gesto = { x0: x, y0: y, origen, eje: 'pendiente', base: x, inicial, desplazamiento: inicial, muestras: [{ x, t }], interrumpido };
-  }
-
-  /** Devuelve true si el gesto es horizontal (el que llama evita el scroll). */
-  function mover(x: number, y: number, t: number): boolean {
-    if (!gesto || gesto.eje === 'ignorar') return false;
-    const dx = x - gesto.x0;
-    const dy = y - gesto.y0;
-
-    if (gesto.eje === 'pendiente') {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < UMBRAL_EJE) return false;
-      const horizontal = Math.abs(dx) > Math.abs(dy);
-      const direccion: Direccion = dx < 0 ? 'izquierda' : 'derecha';
-      if (!horizontal || !op.permitir(direccion, gesto.origen, actual)) {
-        gesto.eje = 'ignorar'; // vertical: que scrollee normal
-        if (gesto.interrumpido) void animarA(actual);
-        return false;
-      }
-      gesto.eje = 'horizontal';
-      gesto.base = x; // arranca a seguir desde acá: sin salto
-      animando = false;
-      raiz.classList.add('carrusel--arrastrando');
-      paneles.forEach((p) => (p.dataset.visible = 'true'));
-    }
-
-    gesto.desplazamiento = elastico(gesto.inicial + x - gesto.base, actual, op.cantidad);
-    gesto.muestras.push({ x, t });
-    while (gesto.muestras.length > 2 && t - gesto.muestras[0].t > 100) gesto.muestras.shift();
-
-    if (!cuadro) {
-      cuadro = requestAnimationFrame(() => {
-        cuadro = 0;
-        if (gesto?.eje === 'horizontal') pintar(gesto.desplazamiento, false);
-      });
-    }
-    return true;
-  }
-
-  function soltar(cancelado: boolean): void {
-    if (!gesto) return;
-    const g = gesto;
-    gesto = null;
-    if (g.eje !== 'horizontal') {
-      // Un toque que frenó una animación: se termina de llegar a la pantalla.
-      if (g.interrumpido && g.eje === 'pendiente') void animarA(actual);
-      return;
-    }
-
-    cancelAnimationFrame(cuadro);
-    cuadro = 0;
-    raiz.classList.remove('carrusel--arrastrando');
-    ignorarClick = true;
-    window.setTimeout(() => (ignorarClick = false), 350);
-
-    const primera = g.muestras[0];
-    const ultima = g.muestras[g.muestras.length - 1];
-    const velocidad = (ultima.x - primera.x) / Math.max(1, ultima.t - primera.t);
-    const destino = cancelado
-      ? actual
-      : destinoAlSoltar(g.desplazamiento, velocidad, ancho(), actual, op.cantidad);
-
-    // La animación final sale desde donde quedó el dedo: el carril ya está ahí.
-    // Al terminar, terminar() avisa la pantalla nueva (si cambió).
-    void animarA(destino);
-  }
-
-  // Teléfono: touch events.
+/**
+ * Teléfono: touch events, con preventDefault en cuanto se sabe que el gesto
+ * es horizontal (Safari no puede cancelarlo a mitad de camino).
+ */
+function escucharToques(raiz: HTMLElement, m: ManejadorGesto): void {
   raiz.addEventListener(
     'touchstart',
     (e) => {
       if (e.touches.length !== 1) {
-        if (gesto) soltar(true);
+        m.soltar(true); // segundo dedo: se cancela el gesto
         return;
       }
       const t = e.touches[0];
-      empezar(t.clientX, t.clientY, e.target as Element, e.timeStamp);
+      m.empezar(t.clientX, t.clientY, e.target as Element, e.timeStamp);
     },
     { passive: true },
   );
@@ -277,23 +111,25 @@ export function crearCarrusel(contenedor: HTMLElement, op: OpcionesCarrusel): Ca
     'touchmove',
     (e) => {
       const t = e.touches[0];
-      if (t && mover(t.clientX, t.clientY, e.timeStamp) && e.cancelable) e.preventDefault();
+      if (t && m.mover(t.clientX, t.clientY, e.timeStamp) && e.cancelable) e.preventDefault();
     },
     { passive: false },
   );
-  raiz.addEventListener('touchend', () => soltar(false));
-  raiz.addEventListener('touchcancel', () => soltar(true));
+  raiz.addEventListener('touchend', () => m.soltar(false));
+  raiz.addEventListener('touchcancel', () => m.soltar(true));
+}
 
-  // Compu: el mouse, con pointer events.
+/** Compu: el mouse, con pointer events (el dedo ya lo manejan los touch events). */
+function escucharMouse(raiz: HTMLElement, m: ManejadorGesto): void {
   let punteroMouse: number | undefined;
   raiz.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
     punteroMouse = e.pointerId;
-    empezar(e.clientX, e.clientY, e.target as Element, e.timeStamp);
+    m.empezar(e.clientX, e.clientY, e.target as Element, e.timeStamp);
   });
   raiz.addEventListener('pointermove', (e) => {
     if (e.pointerId !== punteroMouse) return;
-    if (mover(e.clientX, e.clientY, e.timeStamp) && !raiz.hasPointerCapture(e.pointerId)) {
+    if (m.mover(e.clientX, e.clientY, e.timeStamp) && !raiz.hasPointerCapture(e.pointerId)) {
       try {
         raiz.setPointerCapture(e.pointerId);
       } catch {
@@ -304,43 +140,271 @@ export function crearCarrusel(contenedor: HTMLElement, op: OpcionesCarrusel): Ca
   const soltarMouse = (e: PointerEvent, cancelado: boolean) => {
     if (e.pointerId !== punteroMouse) return;
     punteroMouse = undefined;
-    soltar(cancelado);
+    m.soltar(cancelado);
   };
   raiz.addEventListener('pointerup', (e) => soltarMouse(e, false));
   raiz.addEventListener('pointercancel', (e) => soltarMouse(e, true));
+}
 
-  // Que soltar después de arrastrar no "toque" el botón que quedó abajo.
-  raiz.addEventListener(
-    'click',
-    (e) => {
-      if (ignorarClick) {
+function armarCarril(contenedor: HTMLElement, cantidad: number) {
+  const raiz = document.createElement('div');
+  raiz.className = 'carrusel';
+  const carril = document.createElement('div');
+  carril.className = 'carril';
+  const paneles = Array.from({ length: cantidad }, () => {
+    const panel = document.createElement('div');
+    panel.className = 'panel';
+    carril.append(panel);
+    return panel;
+  });
+  raiz.append(carril);
+  contenedor.append(raiz);
+  return { raiz, carril, paneles };
+}
+
+interface Gesto {
+  x0: number;
+  y0: number;
+  origen: Element;
+  eje: 'pendiente' | 'horizontal' | 'ignorar';
+  /** clientX desde donde se mide (el punto donde se decidió el eje). */
+  base: number;
+  /** Dónde estaba el carril al tocar (si se agarró a mitad de una animación). */
+  inicial: number;
+  desplazamiento: number;
+  muestras: Muestra[];
+  /** Se cortó una animación al tocar: si el gesto no sigue, hay que terminarla. */
+  interrumpido: boolean;
+}
+
+function bloqueado(): boolean {
+  return document.body.classList.contains('modal-abierto') || document.body.classList.contains('dialogo-abierto');
+}
+
+class CarruselDeslizable implements Carrusel, ManejadorGesto {
+  readonly paneles: HTMLElement[];
+  private readonly raiz: HTMLElement;
+  private readonly carril: HTMLElement;
+  private actual: number;
+  /** La pantalla que la app ya conoce (para avisarle solo cuando cambia). */
+  private informado: number;
+  private animando = false;
+  private fin: number | undefined;
+  private alLlegar: (() => void) | undefined;
+  private readonly quietos: (() => void)[] = [];
+  private gesto: Gesto | null = null;
+  private cuadro = 0;
+  private ignorarClick = false;
+
+  constructor(
+    contenedor: HTMLElement,
+    private readonly op: OpcionesCarrusel,
+  ) {
+    ({ raiz: this.raiz, carril: this.carril, paneles: this.paneles } = armarCarril(contenedor, op.cantidad));
+    this.actual = op.inicial;
+    this.informado = op.inicial;
+
+    escucharToques(this.raiz, this);
+    escucharMouse(this.raiz, this);
+    // Que soltar después de arrastrar no "toque" el botón que quedó abajo.
+    this.raiz.addEventListener(
+      'click',
+      (e) => {
+        if (!this.ignorarClick) return;
         e.preventDefault();
         e.stopPropagation();
-      }
-    },
-    true,
-  );
+      },
+      true,
+    );
+    window.addEventListener('resize', () => this.pintar(0, false));
 
-  window.addEventListener('resize', () => pintar(0, false));
+    this.pintar(0, false);
+    this.marcarPaneles();
+  }
 
-  pintar(0, false);
-  marcarPaneles();
+  // ── API ──────────────────────────────────────────────────
 
-  return {
-    paneles,
-    indice: () => actual,
-    irA: (indice, animar = true) => {
-      informado = indice; // lo pide la app: ya lo sabe, no hace falta avisarle
-      if (indice === actual && !animando) return Promise.resolve();
-      if (!animar) {
-        actual = indice;
-        pintar(0, false);
-        terminar();
-        return Promise.resolve();
-      }
-      return animarA(indice);
-    },
-    ocupado: () => animando || gesto?.eje === 'horizontal',
-    alQuedarQuieto: (cb) => quietos.push(cb),
-  };
+  indice(): number {
+    return this.actual;
+  }
+
+  irA(indice: number, animar = true): Promise<void> {
+    this.informado = indice; // lo pide la app: ya lo sabe, no hace falta avisarle
+    if (indice === this.actual && !this.animando) return Promise.resolve();
+    if (animar) return this.animarA(indice);
+    this.actual = indice;
+    this.pintar(0, false);
+    this.terminar();
+    return Promise.resolve();
+  }
+
+  ocupado(): boolean {
+    return this.animando || this.gesto?.eje === 'horizontal';
+  }
+
+  alQuedarQuieto(callback: () => void): void {
+    this.quietos.push(callback);
+  }
+
+  // ── Gesto ────────────────────────────────────────────────
+
+  empezar(x: number, y: number, origen: Element, t: number): void {
+    if (bloqueado()) return;
+    const interrumpido = this.animando;
+    // Agarrarlo en movimiento: se frena donde está y el dedo sigue desde ahí.
+    const inicial = interrumpido ? this.frenar() : 0;
+    this.gesto = {
+      x0: x,
+      y0: y,
+      origen,
+      eje: 'pendiente',
+      base: x,
+      inicial,
+      desplazamiento: inicial,
+      muestras: [{ x, t }],
+      interrumpido,
+    };
+  }
+
+  mover(x: number, y: number, t: number): boolean {
+    const g = this.gesto;
+    if (!g || g.eje === 'ignorar') return false;
+    const dx = x - g.x0;
+    const dy = y - g.y0;
+    if (g.eje === 'pendiente') {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < UMBRAL_EJE) return false;
+      if (!this.decidirEje(g, x, dx, dy)) return false;
+    }
+    this.seguirDedo(g, x, t);
+    return true;
+  }
+
+  soltar(cancelado: boolean): void {
+    const g = this.gesto;
+    if (!g) return;
+    this.gesto = null;
+    if (g.eje !== 'horizontal') {
+      // Un toque que frenó una animación: se termina de llegar a la pantalla.
+      if (g.interrumpido && g.eje === 'pendiente') void this.animarA(this.actual);
+      return;
+    }
+
+    cancelAnimationFrame(this.cuadro);
+    this.cuadro = 0;
+    this.raiz.classList.remove('carrusel--arrastrando');
+    this.ignorarClick = true;
+    window.setTimeout(() => {
+      this.ignorarClick = false;
+    }, 350);
+
+    const destino = cancelado
+      ? this.actual
+      : destinoAlSoltar(g.desplazamiento, velocidadDe(g.muestras), this.ancho(), this.actual, this.op.cantidad);
+    // La animación final sale desde donde quedó el dedo: el carril ya está ahí.
+    // Al terminar, terminar() avisa la pantalla nueva (si cambió).
+    void this.animarA(destino);
+  }
+
+  /** Frena la animación donde está y mide desde la pantalla que más se ve. Devuelve el desplazamiento. */
+  private frenar(): number {
+    this.cortarAnimacion();
+    const posicion = new DOMMatrix(getComputedStyle(this.carril).transform).m41;
+    this.actual = pantallaMasCercana(posicion, this.ancho(), this.op.cantidad);
+    const desplazamiento = desplazamientoActual(posicion, this.actual, this.ancho());
+    this.pintar(desplazamiento, false);
+    return desplazamiento;
+  }
+
+  /** Primer movimiento claro: ¿es del carrusel (horizontal y permitido) o del scroll? */
+  private decidirEje(g: Gesto, x: number, dx: number, dy: number): boolean {
+    const direccion: Direccion = dx < 0 ? 'izquierda' : 'derecha';
+    if (Math.abs(dx) <= Math.abs(dy) || !this.op.permitir(direccion, g.origen, this.actual)) {
+      g.eje = 'ignorar'; // vertical: que scrollee normal
+      if (g.interrumpido) void this.animarA(this.actual);
+      return false;
+    }
+    g.eje = 'horizontal';
+    g.base = x; // arranca a seguir desde acá: sin salto
+    this.animando = false;
+    this.raiz.classList.add('carrusel--arrastrando');
+    for (const p of this.paneles) p.dataset.visible = 'true';
+    return true;
+  }
+
+  /** El carril sigue al dedo (un pintado por cuadro) y se guardan los últimos 100 ms para la velocidad. */
+  private seguirDedo(g: Gesto, x: number, t: number): void {
+    g.desplazamiento = elastico(g.inicial + x - g.base, this.actual, this.op.cantidad);
+    g.muestras.push({ x, t });
+    while (g.muestras.length > 2 && t - g.muestras[0].t > 100) g.muestras.shift();
+    if (this.cuadro) return;
+    this.cuadro = requestAnimationFrame(() => {
+      this.cuadro = 0;
+      if (this.gesto?.eje === 'horizontal') this.pintar(this.gesto.desplazamiento, false);
+    });
+  }
+
+  // ── Movimiento ───────────────────────────────────────────
+
+  private ancho(): number {
+    return this.raiz.clientWidth || window.innerWidth;
+  }
+
+  private pintar(desplazamiento: number, animado: boolean): void {
+    this.carril.style.transition = animado ? `transform ${DURACION}ms ${CURVA}` : 'none';
+    this.carril.style.transform = `translate3d(${-this.actual * this.ancho() + desplazamiento}px, 0, 0)`;
+    this.op.alMover(this.actual - desplazamiento / this.ancho(), animado);
+  }
+
+  /** Solo la pantalla actual recibe foco y toques; las demás quedan inertes. */
+  private marcarPaneles(): void {
+    this.paneles.forEach((p, i) => {
+      p.inert = i !== this.actual;
+      p.dataset.visible = String(i === this.actual);
+    });
+  }
+
+  /** Corta la espera de una animación en curso (la promesa igual se cumple). */
+  private cortarAnimacion(): void {
+    window.clearTimeout(this.fin);
+    const pendiente = this.alLlegar;
+    this.alLlegar = undefined;
+    pendiente?.();
+  }
+
+  private terminar(): void {
+    this.animando = false;
+    this.marcarPaneles();
+    // Se avisa la pantalla final una sola vez, cuando el carrusel quedó quieto.
+    if (this.actual !== this.informado) {
+      this.informado = this.actual;
+      this.op.alCambiar(this.actual);
+    }
+    for (const cb of this.quietos) cb();
+  }
+
+  private animarA(indice: number): Promise<void> {
+    this.cortarAnimacion();
+    const desde = this.actual;
+    this.actual = indice;
+    // Mientras se mueve, se ven las dos pantallas (para el cronómetro, que se pinta solo si está visible).
+    this.paneles[desde].dataset.visible = 'true';
+    this.paneles[indice].dataset.visible = 'true';
+    // La de destino ya recibe toques mientras llega (antes había que esperar la animación).
+    this.paneles[indice].inert = false;
+    this.animando = true;
+    this.pintar(0, true);
+    return new Promise((resolve) => {
+      this.alLlegar = resolve;
+      // setTimeout y no transitionend: si no hubo movimiento, transitionend no llega.
+      this.fin = window.setTimeout(() => {
+        this.alLlegar = undefined;
+        this.terminar();
+        resolve();
+      }, DURACION + 30);
+    });
+  }
+}
+
+export function crearCarrusel(contenedor: HTMLElement, op: OpcionesCarrusel): Carrusel {
+  return new CarruselDeslizable(contenedor, op);
 }

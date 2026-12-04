@@ -1,6 +1,8 @@
 // Ajustes: rutinas, tema, color y respaldo de datos (exportar / importar JSON).
 
-import { crearRespaldo, leerRespaldo, restaurarRespaldo } from '../dominio/respaldo';
+import { LIMITES } from '../dominio/limites';
+import { leerRespaldo } from '../dominio/respaldo';
+import { fallo } from '../dominio/resultado';
 import { elegirTema, temaActual, type Tema } from '../tema';
 import { TEMAS_COLOR } from '../temas-color';
 import { fechaTexto } from '../util/fechas';
@@ -20,7 +22,7 @@ const TEMAS: [Tema, string, NombreIcono][] = [
 let mensaje: { texto: string; error?: boolean } | undefined;
 
 async function crearArchivoRespaldo(ctx: Contexto): Promise<File> {
-  const respaldo = await crearRespaldo(ctx.repos);
+  const respaldo = await ctx.respaldo.crear();
   const nombre = `rutina-respaldo-${fechaTexto(new Date())}.json`;
   return new File([JSON.stringify(respaldo, null, 2)], nombre, { type: 'application/json' });
 }
@@ -46,11 +48,16 @@ function exportar(archivo: File): void {
 }
 
 async function importar(ctx: Contexto, archivo: File): Promise<void> {
-  const respaldo = leerRespaldo(await archivo.text());
-  if (typeof respaldo === 'string') {
-    mensaje = { texto: respaldo, error: true };
+  // Se corta antes de leerlo: un archivo enorme no es un respaldo y colgaría la app.
+  const leido =
+    archivo.size > LIMITES.respaldoBytes
+      ? fallo('El archivo es demasiado grande para ser un respaldo.')
+      : leerRespaldo(await archivo.text());
+  if (!leido.ok) {
+    mensaje = { texto: leido.error, error: true };
     return;
   }
+  const respaldo = leido.valor;
 
   const actuales = await ctx.repos.respaldo.contar();
   if (actuales.sesiones + actuales.series > 0) {
@@ -66,7 +73,7 @@ async function importar(ctx: Contexto, archivo: File): Promise<void> {
     if (!ok) return;
   }
   try {
-    await restaurarRespaldo(ctx.repos, respaldo);
+    await ctx.respaldo.restaurar(respaldo);
   } catch {
     mensaje = { texto: 'No se pudo importar. Tus datos quedaron como estaban.', error: true };
     return;
@@ -128,7 +135,7 @@ export const pantallaAjustes: Pantalla = async (contenedor, ctx) => {
         <h2 class="seccion-titulo">Tus datos</h2>
         <p class="ajuste-texto">${plural(sesiones, 'sesión', 'sesiones')} y ${plural(series, 'serie')} guardadas en este teléfono.
           Exportá un respaldo cada tanto y guardalo en Archivos.</p>
-        ${mensaje ? `<p class="mensaje ${mensaje.error ? 'mensaje--error' : ''}" role="status">${mensaje.texto}</p>` : ''}
+        ${mensaje ? `<p class="mensaje ${mensaje.error ? 'mensaje--error' : ''}" role="status">${escapar(mensaje.texto)}</p>` : ''}
         <div class="ajuste-botones">
           <button type="button" class="btn-grande" data-accion="exportar">${icono('download')}<span>Exportar</span></button>
           <button type="button" class="btn-grande" data-accion="importar">${icono('upload')}<span>Importar</span></button>
@@ -146,7 +153,7 @@ export const pantallaAjustes: Pantalla = async (contenedor, ctx) => {
     input.value = '';
     if (!archivo) return;
     await importar(ctx, archivo);
-    ctx.refrescar();
+    ctx.redibujar();
   });
 
   contenedor.addEventListener('click', (e) => {
@@ -155,10 +162,10 @@ export const pantallaAjustes: Pantalla = async (contenedor, ctx) => {
     if (el.dataset.color) {
       ctx.repos.preferencias.guardar({ color: el.dataset.color });
       aplicarColor(el.dataset.color);
-      ctx.refrescar();
+      ctx.redibujar();
     } else if (el.dataset.temaModo) {
       elegirTema(el.dataset.temaModo as Tema);
-      ctx.refrescar();
+      ctx.redibujar();
     } else if (el.dataset.accion === 'exportar') {
       exportar(archivo);
     } else if (el.dataset.accion === 'importar') {

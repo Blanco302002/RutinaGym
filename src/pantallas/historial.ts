@@ -8,9 +8,9 @@ import { escapar, normalizar, plural } from '../util/formato';
 import { cabecera, insigniaAnimo, vacio } from '../ui/componentes';
 import type { Pantalla } from '../ui/contexto';
 import { icono } from '../ui/iconos';
-import { navegar, type Ruta } from '../ui/router';
+import { hash, navegar, type RutaDe } from '../ui/router';
 
-type RutaHistorial = Extract<Ruta, { pantalla: 'historial' }>;
+type RutaHistorial = RutaDe<'historial'>;
 
 let busqueda = '';
 
@@ -67,7 +67,7 @@ function renderSesiones(
       const cantidad = new Set([...r.ejercicios, ...s.completados]).size;
       return `
         <li>
-          <a class="fila-link" href="#/sesion/${encodeURIComponent(s.id)}">
+          <a class="fila-link" href="${hash('sesion', s.id)}">
             <span class="fila-link-texto">
               <span class="fila-link-titulo">${fechaLarga(s.fecha)}</span>
               <span class="fila-link-sub">${escapar(s.rutina)}</span>
@@ -91,14 +91,16 @@ function renderEjercicios(ejercicios: Ejercicio[]): string {
     .map(
       (e) => `
         <li>
-          <a class="fila-link fila-link--simple" href="#/ejercicio/${encodeURIComponent(e.id)}">
+          <a class="fila-link fila-link--simple" href="${hash('ejercicio', e.id)}">
             <span class="fila-link-titulo">${escapar(e.nombre)}</span>
             ${icono('arrowRight', 'fila-link-flecha')}
           </a>
         </li>`,
     )
     .join('');
-  return filas ? `<ul class="lista">${filas}</ul>` : vacio('Sin resultados', `Ningún ejercicio coincide con "${busqueda}".`);
+  return filas
+    ? `<ul class="lista">${filas}</ul>`
+    : vacio('Sin resultados', `Ningún ejercicio coincide con "${busqueda}".`);
 }
 
 export const pantallaHistorial: Pantalla<RutaHistorial> = async (contenedor, ctx, ruta) => {
@@ -123,11 +125,13 @@ export const pantallaHistorial: Pantalla<RutaHistorial> = async (contenedor, ctx
     // Primero en el orden de la rutina activa; al final, los que no están en ella.
     const rutina = await ctx.rutinas.activaCompleta();
     const orden = rutina?.dias.flatMap((d) => d.ejercicios.map((e) => e.ejercicio.id)) ?? [];
-    ejercicios = (await ctx.repos.ejercicios.listar()).sort((a, b) => {
-      const ia = orden.indexOf(a.id);
-      const ib = orden.indexOf(b.id);
-      return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib) || a.nombre.localeCompare(b.nombre, 'es');
-    });
+    const lugar = (id: string) => {
+      const i = orden.indexOf(id);
+      return i < 0 ? orden.length : i;
+    };
+    ejercicios = (await ctx.repos.ejercicios.listar()).sort(
+      (a, b) => lugar(a.id) - lugar(b.id) || a.nombre.localeCompare(b.nombre, 'es'),
+    );
     const nuevo = `<a class="btn-accion btn-accion--ancho btn-accion--arriba" href="#/historial/nuevo">
       ${icono('plus')}<span>Nuevo ejercicio</span></a>`;
     cuerpo = `${nuevo}${buscador}<div class="resultados">${renderEjercicios(ejercicios)}</div>`;
@@ -139,7 +143,8 @@ export const pantallaHistorial: Pantalla<RutaHistorial> = async (contenedor, ctx
 
   contenedor.addEventListener('click', (e) => {
     const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-pestana]');
-    if (tab) navegar(tab.dataset.pestana === 'ejercicios' ? '#/historial/ejercicios' : '#/historial', { reemplazar: true });
+    if (tab)
+      navegar(tab.dataset.pestana === 'ejercicios' ? '#/historial/ejercicios' : '#/historial', { reemplazar: true });
   });
 
   const input = contenedor.querySelector<HTMLInputElement>('.buscador input');

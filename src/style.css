@@ -9,13 +9,41 @@
      --acento-relleno      fondo con contenido blanco encima
      --acento-cabecera     acento sobre la cabecera negra
    Registrados para que el cambio de color se anime solo (200ms). */
-@property --acento { syntax: '<color>'; inherits: true; initial-value: #1e3a8a; }
-@property --acento-oscuro { syntax: '<color>'; inherits: true; initial-value: #172554; }
-@property --acento-suave { syntax: '<color>'; inherits: true; initial-value: #dbeafe; }
-@property --acento-suave-fuerte { syntax: '<color>'; inherits: true; initial-value: rgba(30, 58, 138, 0.35); }
-@property --acento-texto { syntax: '<color>'; inherits: true; initial-value: #172554; }
-@property --acento-relleno { syntax: '<color>'; inherits: true; initial-value: #1e3a8a; }
-@property --acento-cabecera { syntax: '<color>'; inherits: true; initial-value: #5b8def; }
+@property --acento {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #1e3a8a;
+}
+@property --acento-oscuro {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #172554;
+}
+@property --acento-suave {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #dbeafe;
+}
+@property --acento-suave-fuerte {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgba(30, 58, 138, 0.35);
+}
+@property --acento-texto {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #172554;
+}
+@property --acento-relleno {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #1e3a8a;
+}
+@property --acento-cabecera {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #5b8def;
+}
 
 :root {
   transition:
@@ -50,7 +78,7 @@
   --radio: 16px;
 }
 
-[data-bs-theme='dark'] {
+[data-bs-theme="dark"] {
   --cabecera-bg: #000000;
   --cabecera-borde: #1f1f1f;
 
@@ -198,6 +226,7 @@ svg,
 @media (prefers-reduced-motion: reduce) {
   .pantalla--entrando,
   .modal-serie {
+    /* biome-ignore lint/complexity/noImportantStyles: preferencia de accesibilidad, tiene que ganar siempre */
     animation: none !important;
   }
 }
@@ -395,7 +424,7 @@ svg,
 
 /* Punto debajo del día de hoy */
 .dia-btn.es-hoy::after {
-  content: '';
+  content: "";
   position: absolute;
   left: 50%;
   bottom: 5px;
@@ -654,7 +683,7 @@ svg,
   height: 24px;
 }
 
-.fila:has(.ejercicio[style*='translate']) .fila-fondo {
+.fila:has(.ejercicio[style*="translate"]) .fila-fondo {
   opacity: 1;
 }
 
@@ -788,7 +817,7 @@ svg,
 }
 
 .tecnica::before {
-  content: '';
+  content: "";
   display: inline-block;
   width: 8px;
   height: 8px;
@@ -2065,6 +2094,6 @@ svg,
   margin: 28px 0 14px;
 }
 
-.bienvenida-nota {
-  font-size: 0.9rem !important;
+.bienvenida .bienvenida-nota {
+  font-size: 0.9rem;
 }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Sesion } from '../src/datos/modelos';
 import { filtrarPorRutina, agruparPorSesion, resumenEjercicio, rutinasParaFiltrar } from '../src/dominio/estadisticas';
-import { leerRespaldo, restaurarRespaldo } from '../src/dominio/respaldo';
+import { leerRespaldo } from '../src/dominio/respaldo';
 import { validarEjercicio } from '../src/dominio/rutinas';
-import { baseVacia, dia, telefonoNuevo } from './ayudantes';
+import { baseVacia, dia, errorDe, telefonoNuevo, valorDe } from './ayudantes';
 
 const LUNES = 0;
 const lunes = dia(2026, 10, 19);
@@ -24,22 +24,29 @@ async function telefonoConDatosViejos() {
     creada: 1,
   };
   await repos.sesiones.guardar(sesion);
-  await repos.series.guardarSerie({ sesionId: sesion.id, ejercicioId: 'press_plano', numero: 1, peso: 60, reps: 8, fecha: sesion.fecha });
+  await repos.series.guardarSerie({
+    sesionId: sesion.id,
+    ejercicioId: 'press_plano',
+    numero: 1,
+    peso: 60,
+    reps: 8,
+    fecha: sesion.fecha,
+  });
   return base;
 }
 
 describe('Primer uso y migración', () => {
   it('teléfono nuevo sin datos: pide bienvenida y no crea nada solo', async () => {
-    const { rutinas } = await telefonoNuevo();
+    const { rutinas, inicializador } = await telefonoNuevo();
 
-    expect(await rutinas.inicializar()).toBe('nueva');
+    expect(await inicializador.inicializar()).toBe('nueva');
     expect(await rutinas.listar()).toEqual([]);
   });
 
   it('bienvenida → "Usar rutina de ejemplo": carga la del código, activa y editable', async () => {
-    const { rutinas } = await telefonoNuevo();
-    await rutinas.inicializar();
-    await rutinas.usarEjemplo();
+    const { rutinas, inicializador } = await telefonoNuevo();
+    await inicializador.inicializar();
+    await inicializador.usarEjemplo();
 
     const activa = await rutinas.activaCompleta();
     expect(activa?.rutina.nombre).toBe('Rutina de ejemplo');
@@ -49,8 +56,8 @@ describe('Primer uso y migración', () => {
   });
 
   it('bienvenida → "Crear mi rutina desde cero": "Mi rutina", activa, 7 días en descanso', async () => {
-    const { rutinas } = await telefonoNuevo();
-    await rutinas.inicializar();
+    const { rutinas, inicializador } = await telefonoNuevo();
+    await inicializador.inicializar();
     await rutinas.crearDesdeCero('Mi rutina', true);
 
     const activa = await rutinas.activaCompleta();
@@ -60,14 +67,17 @@ describe('Primer uso y migración', () => {
   });
 
   it('teléfono con datos de antes: migra a "Rutina principal" con los mismos ids e historial conectado', async () => {
-    const { repos, rutinas } = await telefonoConDatosViejos();
+    const { repos, rutinas, inicializador } = await telefonoConDatosViejos();
 
-    expect(await rutinas.inicializar()).toBe('migrada');
+    expect(await inicializador.inicializar()).toBe('migrada');
 
     const activa = await rutinas.activaCompleta();
     expect(activa?.rutina.nombre).toBe('Rutina principal');
     const lunesRutina = activa!.dias[LUNES];
-    expect(lunesRutina.ejercicios[0].ejercicio).toEqual({ id: 'press_plano', nombre: 'Press plano con barra o mancuernas' });
+    expect(lunesRutina.ejercicios[0].ejercicio).toEqual({
+      id: 'press_plano',
+      nombre: 'Press plano con barra o mancuernas',
+    });
     expect(lunesRutina.ejercicios[0].item).toMatchObject({ series: 4, reps: '6-10' });
 
     const [sesion] = await repos.sesiones.listar();
@@ -78,10 +88,10 @@ describe('Primer uso y migración', () => {
   });
 
   it('la migración pasa una sola vez: al volver a abrir no duplica la rutina', async () => {
-    const { rutinas } = await telefonoConDatosViejos();
-    await rutinas.inicializar();
+    const { rutinas, inicializador } = await telefonoConDatosViejos();
+    await inicializador.inicializar();
 
-    expect(await rutinas.inicializar()).toBe('lista');
+    expect(await inicializador.inicializar()).toBe('lista');
     expect(await rutinas.listar()).toHaveLength(1);
   });
 
@@ -95,7 +105,7 @@ describe('Primer uso y migración', () => {
 
 describe('Rutinas', () => {
   it('duplicar copia días y ejercicios con "Copia de …", sin activarla', async () => {
-    const { rutinas, rutina } = await baseVacia();
+    const { rutinas, ejercicios, rutina } = await baseVacia();
     const copia = await rutinas.duplicar(rutina.id);
 
     expect(copia).toMatchObject({ nombre: 'Copia de Rutina principal', activa: false });
@@ -107,7 +117,12 @@ describe('Rutinas', () => {
     // Son copias: cambiar la copia no toca la original.
     const item = duplicada.dias[LUNES].ejercicios[0].item;
     expect(item.id).not.toBe(original.dias[LUNES].ejercicios[0].item.id);
-    await rutinas.actualizarEjercicio(item.id, { nombre: 'Press plano con barra o mancuernas', series: 5, reps: '5', notas: '' });
+    await ejercicios.actualizarEnRutina(item.id, {
+      nombre: 'Press plano con barra o mancuernas',
+      series: 5,
+      reps: '5',
+      notas: '',
+    });
     expect((await rutinas.completa(rutina.id))!.dias[LUNES].ejercicios[0].item.series).toBe(4);
   });
 
@@ -115,14 +130,14 @@ describe('Rutinas', () => {
     const { rutinas, rutina } = await baseVacia();
     await rutinas.activar('otra-que-no-existe'); // ninguna activa: igual es la única
 
-    expect(await rutinas.eliminar(rutina.id)).toBe('No se puede eliminar la única rutina.');
+    expect(errorDe(await rutinas.eliminar(rutina.id))).toBe('No se puede eliminar la única rutina.');
   });
 
   it('no se puede eliminar la rutina activa', async () => {
     const { rutinas, rutina } = await baseVacia();
     await rutinas.duplicar(rutina.id);
 
-    expect(await rutinas.eliminar(rutina.id)).toMatch(/rutina activa/);
+    expect(errorDe(await rutinas.eliminar(rutina.id))).toMatch(/rutina activa/);
     expect(await rutinas.listar()).toHaveLength(2);
   });
 
@@ -132,7 +147,7 @@ describe('Rutinas', () => {
     const copia = await rutinas.duplicar(rutina.id);
     await rutinas.activar(copia.id);
 
-    expect(await rutinas.eliminar(rutina.id)).toBeUndefined();
+    expect((await rutinas.eliminar(rutina.id)).ok).toBe(true);
     expect(await repos.dias.listarPorRutina(rutina.id)).toEqual([]);
     expect(await repos.ejerciciosEnRutina.listarPorRutina(rutina.id)).toEqual([]);
     expect(await repos.series.obtenerHistorial('press_plano')).toHaveLength(1);
@@ -175,57 +190,61 @@ describe('Ejercicios en la rutina', () => {
   });
 
   it('eliminar un ejercicio con historial lo saca de la rutina pero lo conserva', async () => {
-    const { repos, rutinas, entrenamiento, rutina } = await baseVacia();
+    const { repos, rutinas, ejercicios, entrenamiento, rutina } = await baseVacia();
     await entrenamiento.guardarSerie(LUNES, 'press_plano', 60, 8, lunes);
     const item = (await rutinas.completa(rutina.id))!.dias[LUNES].ejercicios[0].item;
 
-    expect(await rutinas.quitarEjercicio(item.id)).toBe('quitado');
+    expect(await ejercicios.quitarDeRutina(item.id)).toBe('quitado');
     expect(await repos.ejerciciosEnRutina.listarPorEjercicio('press_plano')).toEqual([]);
     expect(await repos.ejercicios.obtener('press_plano')).toBeDefined(); // sigue en Historial → Ejercicios
     expect(await repos.series.obtenerHistorial('press_plano')).toHaveLength(1);
   });
 
   it('eliminar un ejercicio sin historial y que no está en otra rutina lo borra del todo', async () => {
-    const { repos, rutinas, rutina } = await baseVacia();
+    const { repos, rutinas, ejercicios, rutina } = await baseVacia();
     const item = (await rutinas.completa(rutina.id))!.dias[LUNES].ejercicios[0].item;
 
-    expect(await rutinas.quitarEjercicio(item.id)).toBe('borrado');
+    expect(await ejercicios.quitarDeRutina(item.id)).toBe('borrado');
     expect(await repos.ejercicios.obtener('press_plano')).toBeUndefined();
   });
 
   it('eliminar un ejercicio sin historial que está en otra rutina no lo borra', async () => {
-    const { repos, rutinas, rutina } = await baseVacia();
+    const { repos, rutinas, ejercicios, rutina } = await baseVacia();
     await rutinas.duplicar(rutina.id);
     const item = (await rutinas.completa(rutina.id))!.dias[LUNES].ejercicios[0].item;
 
-    expect(await rutinas.quitarEjercicio(item.id)).toBe('quitado');
+    expect(await ejercicios.quitarDeRutina(item.id)).toBe('quitado');
     expect(await repos.ejercicios.obtener('press_plano')).toBeDefined();
   });
 
   it('agregar uno que ya existe conecta su historial; con el mismo nombre se reusa', async () => {
-    const { repos, rutinas, entrenamiento, rutina } = await baseVacia();
+    const { repos, rutinas, ejercicios, entrenamiento, rutina } = await baseVacia();
     await entrenamiento.guardarSerie(LUNES, 'press_plano', 60, 8, lunes);
     const martes = (await rutinas.completa(rutina.id))!.dias[1].dia;
 
-    const { item } = await rutinas.agregarEjercicio(martes.id, {
-      nombre: 'PRESS PLANO con barra o mancuernas', // otras mayúsculas: es el mismo
-      series: 3,
-      reps: '8',
-      notas: '',
-    });
-    expect(item?.ejercicioId).toBe('press_plano');
-    expect(await repos.series.obtenerHistorial(item!.ejercicioId)).toHaveLength(1);
+    const item = valorDe(
+      await ejercicios.agregarADia(martes.id, {
+        nombre: 'PRESS PLANO con barra o mancuernas', // otras mayúsculas: es el mismo
+        series: 3,
+        reps: '8',
+        notas: '',
+      }),
+    );
+    expect(item.ejercicioId).toBe('press_plano');
+    expect(await repos.series.obtenerHistorial(item.ejercicioId)).toHaveLength(1);
 
-    const nuevo = await rutinas.agregarEjercicio(martes.id, { nombre: 'Remo Gironda', series: 3, reps: '10', notas: '' });
-    expect(nuevo.item?.ejercicioId).toBe('remo_gironda');
+    const nuevo = valorDe(
+      await ejercicios.agregarADia(martes.id, { nombre: 'Remo Gironda', series: 3, reps: '10', notas: '' }),
+    );
+    expect(nuevo.ejercicioId).toBe('remo_gironda');
   });
 
   it('cambiar el nombre lo cambia en todas las rutinas', async () => {
-    const { rutinas, rutina } = await baseVacia();
+    const { rutinas, ejercicios, rutina } = await baseVacia();
     const copia = await rutinas.duplicar(rutina.id);
     const item = (await rutinas.completa(rutina.id))!.dias[LUNES].ejercicios[0].item;
 
-    await rutinas.actualizarEjercicio(item.id, { nombre: 'Press banca', series: 4, reps: '6-10', notas: '' });
+    await ejercicios.actualizarEnRutina(item.id, { nombre: 'Press banca', series: 4, reps: '6-10', notas: '' });
 
     expect((await rutinas.completa(copia.id))!.dias[LUNES].ejercicios[0].ejercicio.nombre).toBe('Press banca');
   });
@@ -276,15 +295,23 @@ describe('Importar un respaldo del formato viejo', () => {
         { id: '2026-10-14_2', fecha: '2026-10-14', dia: 2, rutina: 'Piernas', tecnica: {}, completados: [], creada: 1 },
       ],
       series: [
-        { id: 'x1', sesionId: '2026-10-14_2', ejercicioId: 'sentadilla', numero: 1, peso: 80, reps: 8, fecha: '2026-10-14', creada: 1 },
+        {
+          id: 'x1',
+          sesionId: '2026-10-14_2',
+          ejercicioId: 'sentadilla',
+          numero: 1,
+          peso: 80,
+          reps: 8,
+          fecha: '2026-10-14',
+          creada: 1,
+        },
       ],
       preferencias: { color: 'rojo' },
     };
-    const respaldo = leerRespaldo(JSON.stringify(archivoViejo));
-    if (typeof respaldo === 'string') throw new Error(respaldo);
+    const respaldo = valorDe(leerRespaldo(JSON.stringify(archivoViejo)));
 
-    const { repos, rutinas } = await telefonoNuevo();
-    await restaurarRespaldo(repos, respaldo);
+    const { repos, rutinas, respaldo: servicio } = await telefonoNuevo();
+    await servicio.restaurar(respaldo);
 
     const activa = await rutinas.activa();
     expect(activa?.nombre).toBe('Rutina principal');
@@ -302,8 +329,10 @@ describe('Importar un respaldo del formato viejo', () => {
       series: [],
       rutinas: [{ id: 'r1', nombre: 'X', activa: true }],
       dias: [],
-      ejerciciosEnRutina: [{ id: 'i1', diaId: 'd', rutinaId: 'r1', ejercicioId: 'e', orden: 0, series: 20, reps: '8', notas: '' }],
+      ejerciciosEnRutina: [
+        { id: 'i1', diaId: 'd', rutinaId: 'r1', ejercicioId: 'e', orden: 0, series: 20, reps: '8', notas: '' },
+      ],
     };
-    expect(leerRespaldo(JSON.stringify(roto))).toBe('Hay ejercicios de rutina inválidos.');
+    expect(errorDe(leerRespaldo(JSON.stringify(roto)))).toBe('Hay ejercicios de rutina inválidos.');
   });
 });

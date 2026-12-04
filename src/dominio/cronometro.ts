@@ -66,8 +66,6 @@ export function esEstadoValido(datos: unknown): datos is EstadoCronometro {
   const e = datos as Partial<EstadoCronometro>;
   const numeroOk = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
   return (
-    typeof e.corriendo === 'boolean' &&
-    numeroOk(e.acumulado) &&
-    (e.corriendo ? numeroOk(e.inicio) : e.inicio === null)
+    typeof e.corriendo === 'boolean' && numeroOk(e.acumulado) && (e.corriendo ? numeroOk(e.inicio) : e.inicio === null)
   );
 }

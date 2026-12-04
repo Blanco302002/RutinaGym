@@ -5,9 +5,15 @@ export function numero(n: number): string {
   return NUMERO.format(n);
 }
 
-/** "52,5" o "52.5" → 52.5 (NaN si no es un número). */
+/** "52,5" o "52.5" → 52.5 (NaN si no es un número; vacío también es NaN, no 0). */
 export function leerNumero(texto: string): number {
-  return Number(texto.trim().replace(',', '.'));
+  const limpio = texto.trim();
+  return limpio ? Number(limpio.replace(',', '.')) : Number.NaN;
+}
+
+/** Largo en caracteres que ve una persona: un emoji o una letra con tilde cuentan 1. */
+export function largo(texto: string): number {
+  return [...texto.normalize('NFC')].length;
 }
 
 /** Plural simple: plural(2, 'serie') → "2 series". */

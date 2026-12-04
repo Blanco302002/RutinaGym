@@ -1,6 +1,7 @@
 // Campo numérico con − y + grandes. Mantener apretado acelera; tocar el
 // número permite escribirlo a mano.
 
+import { acotar, centesimas } from '../dominio/limites';
 import { leerNumero, numero } from '../util/formato';
 import { icono } from './iconos';
 
@@ -21,6 +22,18 @@ export interface Stepper {
 }
 
 const DEMORA_INICIAL = 400;
+
+/** Mantener apretado acelera: cuantas más repeticiones, menos espera entre una y otra (ms). */
+function intervaloDe(repeticiones: number): number {
+  if (repeticiones > 20) return 40;
+  if (repeticiones > 8) return 70;
+  return 140;
+}
+
+/** El valor que queda al escribir o sumar: redondeado a centésimas y dentro de [min, max]. Si no es un número, no cambia. */
+export function ajustarValor(nuevo: number, actual: number, min: number, max: number): number {
+  return Number.isFinite(nuevo) ? acotar(centesimas(nuevo), min, max) : actual;
+}
 
 export function crearStepper(op: OpcionesStepper): Stepper {
   const min = op.min ?? 0;
@@ -46,8 +59,7 @@ export function crearStepper(op: OpcionesStepper): Stepper {
   }
 
   function fijar(nuevo: number): void {
-    if (!Number.isFinite(nuevo)) return;
-    valor = Math.min(max, Math.max(min, Math.round(nuevo * 100) / 100));
+    valor = ajustarValor(nuevo, valor, min, max);
     pintar();
   }
 
@@ -65,8 +77,7 @@ export function crearStepper(op: OpcionesStepper): Stepper {
     const repetir = () => {
       fijar(valor + delta);
       repeticiones++;
-      const intervalo = repeticiones > 20 ? 40 : repeticiones > 8 ? 70 : 140;
-      espera = window.setTimeout(repetir, intervalo);
+      espera = window.setTimeout(repetir, intervaloDe(repeticiones));
     };
 
     boton.addEventListener('pointerdown', (e) => {

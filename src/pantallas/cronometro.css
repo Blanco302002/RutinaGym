@@ -9,7 +9,7 @@
   --crono-separacion: 72px;
 }
 
-[data-bs-theme='dark'] {
+[data-bs-theme="dark"] {
   --crono-verde: #22c55e;
   --crono-amarillo: #eab308;
   --crono-rojo: #ef4444;
@@ -169,11 +169,11 @@
 }
 
 /* En cero hay un solo botón (Empezar), centrado; Reiniciar no está. */
-.crono-botones[data-fase='cero'] .crono-btn--principal {
+.crono-botones[data-fase="cero"] .crono-btn--principal {
   transform: translateX(calc((var(--crono-boton) + var(--crono-separacion)) / -2));
 }
 
-.crono-botones[data-fase='cero'] .crono-btn--amarillo {
+.crono-botones[data-fase="cero"] .crono-btn--amarillo {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;

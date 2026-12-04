@@ -2,7 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { COLOR_POR_DEFECTO, TEMAS_COLOR, cssDeTemas } from './src/temas-color';
+import { COLOR_POR_DEFECTO, TEMAS_COLOR, cssDeTemas } from './src/temas-color.ts';
 
 const PUBLIC_DIR = resolve(import.meta.dirname, 'public');
 
@@ -42,9 +42,7 @@ function serviceWorker(): Plugin {
       const assets = ['./', ...[...files].sort().map((f) => `./${f}`)];
       const version = hash.digest('hex').slice(0, 10);
       const template = readFileSync(resolve(import.meta.dirname, 'src/sw.template.js'), 'utf8');
-      const sw = template
-        .replace('__VERSION__', version)
-        .replace('__ASSETS__', JSON.stringify(assets, null, 2));
+      const sw = template.replace('__VERSION__', version).replace('__ASSETS__', JSON.stringify(assets, null, 2));
 
       writeFileSync(join(options.dir!, 'sw.js'), sw);
     },

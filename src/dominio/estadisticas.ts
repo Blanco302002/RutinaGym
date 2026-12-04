@@ -91,8 +91,7 @@ export function precarga(
 ): { peso: number; reps: number } {
   const anterior = agruparPorSesion(historial.filter((s) => s.sesionId !== sesionActualId)).at(-1);
   const deHoy = historial.filter((s) => s.sesionId === sesionActualId).sort((a, b) => a.numero - b.numero);
-  const fuente =
-    anterior?.series.find((s) => s.numero === numero) ?? deHoy.at(-1) ?? anterior?.series.at(-1);
+  const fuente = anterior?.series.find((s) => s.numero === numero) ?? deHoy.at(-1) ?? anterior?.series.at(-1);
   return fuente ? { peso: fuente.peso, reps: fuente.reps } : { peso: 0, reps: repsPorDefecto };
 }
 

@@ -5,19 +5,24 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "build": "tsc --noEmit && vitest run && vite build",
+    "build": "tsc --noEmit && biome check . && vitest run && vite build",
     "preview": "vite preview --host",
     "icons": "node scripts/generate-icons.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "coverage": "vitest run --coverage",
+    "lint": "biome check .",
+    "format": "biome check --write ."
   },
   "dependencies": {
     "bootstrap": "^5.3.8"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@vitest/coverage-v8": "^5.1.2",
     "fake-indexeddb": "^6.2.6",
     "sharp": "^0.35.5",
     "typescript": "^7.0.2",
     "vite": "^8.3.4",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   }
 }

@@ -81,7 +81,9 @@ describe('Frases de progreso', () => {
   it('marca el récord personal de la última sesión', () => {
     const historial = [serie('a', '2026-10-12', 1, 60, 8), serie('b', '2026-10-19', 1, 62.5, 6)];
 
-    expect(frasesDeProgreso(historial, dia(2026, 10, 19))).toContain('Récord personal en la última sesión: 62,5 kg × 6.');
+    expect(frasesDeProgreso(historial, dia(2026, 10, 19))).toContain(
+      'Récord personal en la última sesión: 62,5 kg × 6.',
+    );
   });
 
   it('en peso corporal compara repeticiones', () => {
@@ -96,5 +98,35 @@ describe('Frases de progreso', () => {
     const historial = [serie('a', '2026-09-21', 1, 60, 8), serie('b', '2026-10-05', 1, 60, 8)];
 
     expect(frasesDeProgreso(historial, dia(2026, 10, 19))[0]).toBe('Hace 14 días que no lo hacés.');
+  });
+
+  it('una sola serie en peso corporal habla de repeticiones, no de 0 kg', () => {
+    const frases = frasesDeProgreso([serie('a', '2026-10-19', 1, 0, 12)], dia(2026, 10, 19));
+    expect(frases).toEqual(['Primera vez registrada el 19 oct: 12 repeticiones. La próxima ya podés comparar.']);
+  });
+
+  it('de peso corporal a lastrado: dice la subida sin porcentaje (no divide por 0)', () => {
+    const historial = [serie('a', '2026-09-21', 1, 0, 12), serie('b', '2026-10-19', 1, 10, 8)];
+    const [primera] = frasesDeProgreso(historial, dia(2026, 10, 19));
+    expect(primera).toBe('En 4 semanas subiste de 0 a 10 kg en tu serie más pesada.');
+    expect(primera).not.toMatch(/Infinity|NaN/);
+  });
+
+  it('mismo peso y mismas repeticiones: no inventa una comparación', () => {
+    const historial = [serie('a', '2026-09-21', 1, 50, 8), serie('b', '2026-10-19', 1, 50, 8)];
+    const frases = frasesDeProgreso(historial, dia(2026, 10, 19));
+    expect(frases.some((f) => f.includes('subiste') || f.includes('bajó') || f.includes('Mismo peso'))).toBe(false);
+  });
+
+  it('en peso corporal no habla de volumen en kg', () => {
+    const historial = [serie('a', '2026-09-21', 1, 0, 8), serie('b', '2026-10-19', 1, 0, 15)];
+    expect(frasesDeProgreso(historial, dia(2026, 10, 19)).some((f) => f.includes('volumen'))).toBe(false);
+  });
+
+  it('historial que cruza el cambio de año compara bien las semanas', () => {
+    const historial = [serie('a', '2026-12-07', 1, 50, 8), serie('b', '2027-01-04', 1, 55, 8)];
+    expect(frasesDeProgreso(historial, dia(2027, 1, 4))[0]).toBe(
+      'En 4 semanas subiste de 50 a 55 kg en tu serie más pesada, un 10%.',
+    );
   });
 });
