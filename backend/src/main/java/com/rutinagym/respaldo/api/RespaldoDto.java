@@ -1,6 +1,7 @@
 package com.rutinagym.respaldo.api;
 
 import com.rutinagym.comun.DatosInvalidosException;
+import com.rutinagym.comun.EntidadDelUsuario;
 import com.rutinagym.comun.Largo;
 import com.rutinagym.comun.Limites;
 import com.rutinagym.comun.Numeros;
@@ -45,20 +46,53 @@ public record RespaldoDto(
   static final int VERSION = 2;
 
   public record EjercicioJson(
-      @NotNull @Pattern(regexp = Limites.ID) String id, @NotBlank @Largo(max = Limites.NOMBRE) String nombre) {}
+      @NotNull @Pattern(regexp = Limites.ID) String id, @NotBlank @Largo(max = Limites.NOMBRE) String nombre)
+      implements RegistroJson {
+
+    @Override
+    public Ejercicio aEntidad() {
+      return new Ejercicio(null, id, nombre.strip());
+    }
+
+    public static EjercicioJson de(Ejercicio e) {
+      return new EjercicioJson(e.getId(), e.getNombre());
+    }
+  }
 
   public record RutinaJson(
       @NotNull @Pattern(regexp = Limites.ID) String id,
       @NotBlank @Largo(max = Limites.NOMBRE) String nombre,
       boolean activa,
-      long creada) {}
+      long creada)
+      implements RegistroJson {
+
+    @Override
+    public Rutina aEntidad() {
+      return new Rutina(null, id, nombre.strip(), activa, creada);
+    }
+
+    public static RutinaJson de(Rutina r) {
+      return new RutinaJson(r.getId(), r.getNombre(), r.isActiva(), r.getCreada());
+    }
+  }
 
   public record DiaJson(
       @NotNull @Pattern(regexp = Limites.ID) String id,
       @NotNull @Pattern(regexp = Limites.ID) String rutinaId,
       @Min(Limites.DIA_MIN) @Max(Limites.DIA_MAX) int dia,
       @NotNull @Pattern(regexp = Limites.TIPOS_DIA) String tipo,
-      @NotNull @Largo(max = Limites.NOMBRE) String nombre) {}
+      @NotNull @Largo(max = Limites.NOMBRE) String nombre)
+      implements RegistroJson {
+
+    @Override
+    public DiaRutina aEntidad() {
+      return new DiaRutina(null, id, rutinaId, dia, tipo, nombre);
+    }
+
+    public static DiaJson de(DiaRutina d) {
+      return new DiaJson(d.getId(), d.getRutinaId(), d.getDia(), d.getTipo(), d.getNombre());
+    }
+  }
 
   public record ItemJson(
       @NotNull @Pattern(regexp = Limites.ID) String id,
@@ -68,7 +102,21 @@ public record RespaldoDto(
       @Min(0) int orden,
       @Min(Limites.SERIES_MIN) @Max(Limites.SERIES_MAX) int series,
       @NotBlank @Largo(max = Limites.REPS) String reps,
-      @NotNull @Largo(max = Limites.NOTAS) String notas) {}
+      @NotNull @Largo(max = Limites.NOTAS) String notas)
+      implements RegistroJson {
+
+    @Override
+    public EjercicioEnRutina aEntidad() {
+      return new EjercicioEnRutina(null, id, diaId, rutinaId, ejercicioId)
+          .cambiar(diaId, rutinaId, ejercicioId, orden, series, reps, notas);
+    }
+
+    public static ItemJson de(EjercicioEnRutina i) {
+      return new ItemJson(
+          i.getId(), i.getDiaId(), i.getRutinaId(), i.getEjercicioId(), i.getOrden(), i.getSeries(), i.getReps(),
+          Objects.requireNonNullElse(i.getNotas(), ""));
+    }
+  }
 
   public record SesionJson(
       @NotNull @Pattern(regexp = Limites.ID) String id,
@@ -79,7 +127,20 @@ public record RespaldoDto(
       @Min(Limites.ANIMO_MIN) @Max(Limites.ANIMO_MAX) Integer animo,
       @NotNull Map<@Pattern(regexp = Limites.ID) String, @NotNull @Pattern(regexp = Limites.TECNICAS) String> tecnica,
       @NotNull List<@NotNull @Pattern(regexp = Limites.ID) String> completados,
-      long creada) {}
+      long creada)
+      implements RegistroJson {
+
+    @Override
+    public Sesion aEntidad() {
+      return new Sesion(null, id).cambiar(fecha, dia, rutina, rutinaId, animo, tecnica, completados, creada);
+    }
+
+    public static SesionJson de(Sesion s) {
+      return new SesionJson(
+          s.getId(), s.getFecha(), s.getDia(), s.getRutina(), s.getRutinaId(), s.getAnimo(), s.getTecnica(),
+          s.getCompletados(), s.getCreada());
+    }
+  }
 
   public record SerieJson(
       @NotNull @Pattern(regexp = Limites.ID) String id,
@@ -90,7 +151,40 @@ public record RespaldoDto(
           BigDecimal peso,
       @Min(Limites.REPS_SERIE_MIN) @Max(Limites.REPS_SERIE_MAX) int reps,
       @NotNull LocalDate fecha,
-      long creada) {}
+      long creada)
+      implements RegistroJson {
+
+    @Override
+    public Serie aEntidad() {
+      return new Serie(null, id).cambiar(sesionId, ejercicioId, numero, peso, reps, fecha, creada);
+    }
+
+    public static SerieJson de(Serie s) {
+      return new SerieJson(
+          s.getId(), s.getSesionId(), s.getEjercicioId(), s.getNumero(), Numeros.plano(s.getPeso()), s.getReps(),
+          s.getFecha(), s.getCreada());
+    }
+  }
+
+  /** Cualquier registro del respaldo: también es lo que viaja en la sincronización. */
+  public sealed interface RegistroJson permits EjercicioJson, RutinaJson, DiaJson, ItemJson, SesionJson, SerieJson {
+    String id();
+
+    /** Sin dueño todavía: el service la asigna al usuario actual. */
+    EntidadDelUsuario aEntidad();
+
+    static RegistroJson de(EntidadDelUsuario entidad) {
+      return switch (entidad) {
+        case Ejercicio e -> EjercicioJson.de(e);
+        case Rutina r -> RutinaJson.de(r);
+        case DiaRutina d -> DiaJson.de(d);
+        case EjercicioEnRutina i -> ItemJson.de(i);
+        case Sesion s -> SesionJson.de(s);
+        case Serie s -> SerieJson.de(s);
+        default -> throw new IllegalArgumentException("No es un registro del respaldo: " + entidad.getClass());
+      };
+    }
+  }
 
   /** Entidades sin dueño todavía: el service las asigna al usuario actual. */
   DatosRespaldo aDatos() {
@@ -103,23 +197,12 @@ public record RespaldoDto(
       throw new DatosInvalidosException("Las rutinas están dañadas.");
     }
     return new DatosRespaldo(
-        ejercicios.stream().map(e -> new Ejercicio(null, e.id(), e.nombre().strip())).toList(),
-        rutinas.stream().map(r -> new Rutina(null, r.id(), r.nombre().strip(), r.activa(), r.creada())).toList(),
-        dias.stream().map(d -> new DiaRutina(null, d.id(), d.rutinaId(), d.dia(), d.tipo(), d.nombre())).toList(),
-        ejerciciosEnRutina.stream()
-            .map(i -> new EjercicioEnRutina(null, i.id(), i.diaId(), i.rutinaId(), i.ejercicioId())
-                .cambiar(i.diaId(), i.rutinaId(), i.ejercicioId(), i.orden(), i.series(), i.reps(), i.notas()))
-            .toList(),
-        sesiones.stream()
-            .map(s -> new Sesion(null, s.id())
-                .cambiar(
-                    s.fecha(), s.dia(), s.rutina(), s.rutinaId(), s.animo(), s.tecnica(), s.completados(),
-                    s.creada()))
-            .toList(),
-        series.stream()
-            .map(s -> new Serie(null, s.id())
-                .cambiar(s.sesionId(), s.ejercicioId(), s.numero(), s.peso(), s.reps(), s.fecha(), s.creada()))
-            .toList());
+        ejercicios.stream().map(EjercicioJson::aEntidad).toList(),
+        rutinas.stream().map(RutinaJson::aEntidad).toList(),
+        dias.stream().map(DiaJson::aEntidad).toList(),
+        ejerciciosEnRutina.stream().map(ItemJson::aEntidad).toList(),
+        sesiones.stream().map(SesionJson::aEntidad).toList(),
+        series.stream().map(SerieJson::aEntidad).toList());
   }
 
   static RespaldoDto from(DatosRespaldo d, Instant exportado) {
@@ -127,27 +210,11 @@ public record RespaldoDto(
         "rutina-gym",
         VERSION,
         exportado.toString(),
-        d.ejercicios().stream().map(e -> new EjercicioJson(e.getId(), e.getNombre())).toList(),
-        d.sesiones().stream()
-            .map(s -> new SesionJson(
-                s.getId(), s.getFecha(), s.getDia(), s.getRutina(), s.getRutinaId(), s.getAnimo(), s.getTecnica(),
-                s.getCompletados(), s.getCreada()))
-            .toList(),
-        d.series().stream()
-            .map(s -> new SerieJson(
-                s.getId(), s.getSesionId(), s.getEjercicioId(), s.getNumero(), Numeros.plano(s.getPeso()),
-                s.getReps(), s.getFecha(), s.getCreada()))
-            .toList(),
-        d.rutinas().stream()
-            .map(r -> new RutinaJson(r.getId(), r.getNombre(), r.isActiva(), r.getCreada()))
-            .toList(),
-        d.dias().stream()
-            .map(x -> new DiaJson(x.getId(), x.getRutinaId(), x.getDia(), x.getTipo(), x.getNombre()))
-            .toList(),
-        d.ejerciciosEnRutina().stream()
-            .map(i -> new ItemJson(
-                i.getId(), i.getDiaId(), i.getRutinaId(), i.getEjercicioId(), i.getOrden(), i.getSeries(),
-                i.getReps(), Objects.requireNonNullElse(i.getNotas(), "")))
-            .toList());
+        d.ejercicios().stream().map(EjercicioJson::de).toList(),
+        d.sesiones().stream().map(SesionJson::de).toList(),
+        d.series().stream().map(SerieJson::de).toList(),
+        d.rutinas().stream().map(RutinaJson::de).toList(),
+        d.dias().stream().map(DiaJson::de).toList(),
+        d.ejerciciosEnRutina().stream().map(ItemJson::de).toList());
   }
 }

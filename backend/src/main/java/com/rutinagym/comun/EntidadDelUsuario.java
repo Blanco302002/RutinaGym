@@ -29,6 +29,10 @@ public abstract class EntidadDelUsuario {
   @Column(name = "deleted_at")
   private Instant deletedAt;
 
+  /** Lo pone un trigger en cada cambio: es el cursor de la sincronización. */
+  @Column(name = "change_seq", insertable = false, updatable = false)
+  private Long changeSeq;
+
   protected EntidadDelUsuario() {}
 
   protected EntidadDelUsuario(UUID usuarioId, String id) {
@@ -50,6 +54,15 @@ public abstract class EntidadDelUsuario {
 
   public Instant getDeletedAt() {
     return deletedAt;
+  }
+
+  public Long getChangeSeq() {
+    return changeSeq;
+  }
+
+  /** Gana la última escritura: un cambio hecho antes que lo guardado no lo pisa. */
+  public boolean esMasNuevaQue(Instant cuando) {
+    return updatedAt != null && updatedAt.isAfter(cuando);
   }
 
   public boolean borrada() {

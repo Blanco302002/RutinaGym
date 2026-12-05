@@ -26,6 +26,12 @@ public interface RepositorioDelUsuario<T extends EntidadDelUsuario> extends JpaR
   @Query("select e from #{#entityName} e where e.usuarioId = :usuario and e.deletedAt is null")
   List<T> vivas(UUID usuario, Sort orden);
 
+  /** Para la sincronización: lo que cambió después del cursor, incluidos los borrados. */
+  @Query("select e from #{#entityName} e where e.usuarioId = :usuario and e.changeSeq > :desde order by e.changeSeq")
+  List<T> cambiadasDesde(UUID usuario, long desde);
+
+  boolean existsByUsuarioIdAndDeletedAtIsNull(UUID usuario);
+
   /** Borrado lógico de todo lo del usuario (al importar un respaldo, que reemplaza). */
   @Modifying(clearAutomatically = true, flushAutomatically = true)
   @Query(

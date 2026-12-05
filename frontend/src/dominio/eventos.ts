@@ -2,7 +2,11 @@
 // cambiaron datos; la UI se suscribe y decide qué redibujar. Así el dominio
 // no conoce pantallas y las pantallas no deciden qué refrescar.
 
-export type EventoDominio = { tipo: 'datos-cambiaron' };
+/**
+ * `datos-cambiaron`: un cambio hecho en este teléfono (dispara la sync).
+ * `datos-sincronizados`: llegaron cambios del servidor (solo redibujar).
+ */
+export type EventoDominio = { tipo: 'datos-cambiaron' } | { tipo: 'datos-sincronizados' };
 
 export type Oyente = (evento: EventoDominio) => void;
 
@@ -36,3 +40,4 @@ export class BusEventos {
 }
 
 export const DATOS_CAMBIARON: EventoDominio = { tipo: 'datos-cambiaron' };
+export const DATOS_SINCRONIZADOS: EventoDominio = { tipo: 'datos-sincronizados' };

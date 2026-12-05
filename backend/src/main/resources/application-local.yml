@@ -5,3 +5,8 @@ spring:
     url: jdbc:postgresql://localhost:5432/rutina
     username: rutina
     password: rutina
+
+app:
+  cors:
+    # La app en desarrollo (vite dev / vite preview). El 4174 es un segundo "teléfono" (otro origen, otra base).
+    origenes: http://localhost:5173,http://localhost:4173,http://localhost:4174

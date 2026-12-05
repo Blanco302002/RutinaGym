@@ -7,7 +7,7 @@ El repo es un monorepo con dos proyectos que todavía no se hablan:
 | `frontend/` | La PWA que se usa hoy, offline, con los datos en el teléfono | TypeScript 7, Vite 8, Bootstrap, IndexedDB |
 | `backend/` | La API que va a guardar los datos por usuario (fase 2) | Java 25, Spring Boot 4.2, Postgres 17, Flyway |
 
-En la fase 3 el frontend sincroniza con la API sin dejar de funcionar offline ([ADR 0002](adr/0002-offline-con-sync.md)).
+El frontend sigue funcionando offline y sincroniza con la API cuando hay conexión ([ADR 0002](adr/0002-offline-con-sync.md), [ADR 0007](adr/0007-sincronizacion.md)). Ver [Sincronización](#sincronización).
 
 ## Frontend
 
@@ -133,8 +133,8 @@ Las mismas que en el frontend, en los services:
 El esquema lo maneja solo Flyway (`backend/src/main/resources/db/migration/`); Hibernate solo lo valida al arrancar.
 
 - **Clave primaria `(usuario_id, id)`** en todas las tablas, con el id de texto que genera la app. Las claves foráneas también son compuestas, así que un usuario no puede apuntar a datos de otro aunque sepa el id.
-- **Borrado lógico:** `deleted_at` en vez de `DELETE`, para que un borrado llegue a los otros dispositivos en la fase 3.
-- **Cursor de sincronización:** un trigger le pone a cada fila insertada o modificada un `change_seq` de una secuencia global. La fase 3 va a pedir "lo que cambió después de N".
+- **Borrado lógico:** `deleted_at` en vez de `DELETE`, para que un borrado llegue a los otros dispositivos.
+- **Cursor de sincronización:** un trigger le pone a cada fila insertada o modificada un `change_seq` de una secuencia global. La sync pide "lo que cambió después de N".
 - **Límites como `CHECK`:** los mismos de `limites.ts` (nombre ≤ 60 caracteres, series 1–10, peso 0–999 con 2 decimales, etc.). Si algo se escapa de la validación de la API, la base lo frena.
 - `sesiones.tecnica` es `jsonb` y `sesiones.completados` es `varchar(100)[]`, igual que en la app.
 
@@ -164,5 +164,36 @@ Los services piden el usuario a `UsuarioActual`, una interfaz. Hoy, con el perfi
 | Punta a punta | `@SpringBootTest` + Testcontainers: flujo completo, `PUT` idempotente, y un respaldo de la app que se importa y se vuelve a exportar igual. |
 | Arquitectura | ArchUnit (ver arriba). |
 | Cobertura | JaCoCo: el build falla si `application` + `domain` bajan del 80 % de líneas. |
+
+## Sincronización
+
+```mermaid
+sequenceDiagram
+    participant UI as Pantallas
+    participant IDB as IndexedDB (datos + pendientes)
+    participant S as SyncService (teléfono)
+    participant API as POST /api/v1/sync
+    participant PG as Postgres
+
+    UI->>IDB: guardar (dato y pendiente, misma transacción)
+    UI-->>S: datos-cambiaron (2 s después)
+    S->>IDB: pendientes (en orden de referencias)
+    S->>API: desde + cambios (tandas de 500)
+    API->>PG: un cambio por transacción, gana la última escritura
+    API->>PG: lo que tiene change_seq > desde
+    API-->>S: cambios + hasta + rechazados
+    S->>IDB: saca lo subido, aplica lo nuevo, guarda el cursor
+    S-->>UI: datos-sincronizados (redibujar)
+```
+
+| Pieza | Dónde | Qué hace |
+| --- | --- | --- |
+| Cola y cursor | `frontend/src/datos/indexeddb/sync.ts`, `db.ts` | Store `pendientes` (uno por registro) y store `sync`. `poner`/`borrar` anotan en la misma transacción. |
+| Cliente | `frontend/src/datos/sync/clienteHttp.ts` | `fetch` con 60 s de espera (Render se duerme). Implementa `ClienteSync`; los tests usan un servidor falso. |
+| Orquestador | `frontend/src/dominio/sync.ts` | `SyncService`: primera vez, tandas, una sola corrida a la vez, estado para Ajustes. |
+| Cuándo | `frontend/src/ui/sincronizacion.ts` | Al abrir, al volver la conexión, al volver a la app y 2 s después de un cambio. |
+| API | `backend/.../sync/` | `SyncController` (lee y valida cada cambio con los records del respaldo) y `SyncService` (aplica y arma la vuelta). |
+
+Sin `VITE_API_URL` no se arma nada de esto y la app es solo local, como antes.
 
 Las decisiones de diseño están en [`docs/adr/`](adr/).

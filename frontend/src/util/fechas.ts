@@ -54,3 +54,13 @@ export function fechaLarga(texto: string, hoy = new Date()): string {
   const anio = f.getFullYear() === hoy.getFullYear() ? '' : ` ${f.getFullYear()}`;
   return `${DIAS[f.getDay()]} ${f.getDate()} ${MESES[f.getMonth()]}${anio}`;
 }
+
+/** "recién", "hace 5 min", "hace 3 h" o la fecha ("el 4/12"), para cuándo pasó algo. */
+export function haceCuanto(momento: number, ahora: number): string {
+  const minutos = Math.floor((ahora - momento) / 60_000);
+  if (minutos < 1) return 'recién';
+  if (minutos < 60) return `hace ${minutos} min`;
+  if (minutos < 24 * 60) return `hace ${Math.floor(minutos / 60)} h`;
+  const fecha = new Date(momento);
+  return `el ${fecha.getDate()}/${fecha.getMonth() + 1}`;
+}

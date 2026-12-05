@@ -46,8 +46,9 @@ Una prueba rápida: exportá un respaldo desde la app (Ajustes → Exportar) e i
 | `DB_URL` | JDBC de Postgres, ej. `jdbc:postgresql://host:5432/rutina` |
 | `DB_USER` | Usuario de la base |
 | `DB_PASSWORD` | Contraseña de la base |
+| `CORS_ORIGINS` | Orígenes de la app que pueden llamar a la API, separados por coma (ej. `https://rutina.pages.dev`) |
 
-No hay secretos en el repo. El perfil `local` (`application-local.yml`) apunta al Postgres de `docker-compose.yml`, con credenciales que solo sirven para desarrollo, y usa un usuario fijo de desarrollo hasta que llegue el login con Google (fase 4).
+No hay secretos en el repo. El perfil `local` permite la app en `localhost:5173`, `4173` y `4174`; este último sirve para probar un segundo "teléfono". El perfil `local` (`application-local.yml`) apunta al Postgres de `docker-compose.yml`, con credenciales que solo sirven para desarrollo, y usa un usuario fijo de desarrollo hasta que llegue el login con Google (fase 4).
 
 La JVM corre en UTC (`-Duser.timezone=UTC` en el `pom.xml`). Postgres rechaza algunos nombres viejos de zona horaria, como `America/Buenos_Aires`, y además las fechas se guardan siempre en UTC.
 
@@ -61,4 +62,5 @@ Todos bajo `/api/v1`. Escribir es `PUT` con el id que genera la app (crea o actu
 | Rutinas | `GET /rutinas` · `GET /rutinas/{id}` (con días y ejercicios) · `PUT /rutinas/{id}` · `DELETE /rutinas/{id}` · `POST /rutinas/{id}/activar` |
 | Días y ejercicios de rutina | `PUT /rutinas/{id}/dias/{diaId}` · `PUT /rutinas/items/{id}` · `DELETE /rutinas/items/{id}` |
 | Sesiones y series | `GET /sesiones?desde=&hasta=` · `PUT /sesiones/{id}` · `DELETE /sesiones/{id}` · `PUT /series/{id}` · `DELETE /series/{id}` |
+| Sincronización | `POST /sync`: sube la cola del teléfono y baja lo que cambió desde su cursor ([ADR 0007](../docs/adr/0007-sincronizacion.md)) |
 | Respaldo | `GET /respaldo` (exporta, mismo formato que la app) · `POST /respaldo` (importa y reemplaza todo, en una transacción) |

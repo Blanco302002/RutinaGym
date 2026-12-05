@@ -13,7 +13,8 @@ let contadorDB = 0;
 export async function telefonoNuevo(opciones: OpcionesDominio = {}) {
   const repos = await crearRepositoriosIDB(
     { preferencias: new PreferenciasEnMemoria(), cronometro: new CronometroEnMemoria() },
-    `test-${contadorDB++}`,
+    // Con un cliente de sync, cada escritura deja su pendiente (como en la app).
+    { nombreDB: `test-${contadorDB++}`, registrarCambios: opciones.clienteSync !== undefined },
   );
   return { repos, ...crearDominio(repos, opciones) };
 }

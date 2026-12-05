@@ -10,3 +10,4 @@ backend/target/
 .idea/
 *.iml
 .env
+.env*.local

@@ -32,6 +32,10 @@ management:
       probes:
         enabled: true
 
+app:
+  cors:
+    origenes: ${CORS_ORIGINS:}
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html

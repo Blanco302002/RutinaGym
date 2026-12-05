@@ -8,7 +8,7 @@ import type { Ruta } from './router';
  * avisa por el bus de eventos y las otras pantallas se ponen al día solas;
  * la pantalla actual pide `redibujar()` si se queda donde está.
  */
-export interface Contexto extends Pick<Dominio, 'rutinas' | 'ejercicios' | 'entrenamiento' | 'respaldo'> {
+export interface Contexto extends Pick<Dominio, 'rutinas' | 'ejercicios' | 'entrenamiento' | 'respaldo' | 'sync'> {
   repos: Repositorios;
   /** Vuelve a dibujar la pantalla actual (manteniendo el scroll). */
   redibujar(): void;

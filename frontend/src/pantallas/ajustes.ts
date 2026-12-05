@@ -5,7 +5,8 @@ import { leerRespaldo } from '../dominio/respaldo';
 import { fallo } from '../dominio/resultado';
 import { elegirTema, temaActual, type Tema } from '../tema';
 import { TEMAS_COLOR } from '../temas-color';
-import { fechaTexto } from '../util/fechas';
+import type { EstadoSync } from '../dominio/sync';
+import { fechaTexto, haceCuanto } from '../util/fechas';
 import { escapar, plural } from '../util/formato';
 import { aplicarColor } from '../ui/colorApp';
 import { cabecera } from '../ui/componentes';
@@ -84,11 +85,44 @@ async function importar(ctx: Contexto, archivo: File): Promise<void> {
   };
 }
 
+/** Una línea sobre cómo está la sincronización. */
+export function textoSync(estado: EstadoSync, ahora: number): string {
+  if (estado.sincronizando) return 'Sincronizando…';
+  const partes: string[] = [];
+  if (estado.error) partes.push(estado.error);
+  else if (estado.ultimaSync === null) partes.push('Todavía no se sincronizó.');
+  else partes.push(`Sincronizado ${haceCuanto(estado.ultimaSync, ahora)}.`);
+  if (estado.pendientes > 0) {
+    partes.push(`${plural(estado.pendientes, 'cambio')} sin subir.`.replace(/^./, (c) => c.toUpperCase()));
+  }
+  return partes.join(' ');
+}
+
+function seccionSync(estado: EstadoSync | undefined): string {
+  if (!estado) return '';
+  return `
+      <section class="ajuste">
+        <h2 class="seccion-titulo">Sincronización</h2>
+        <p class="ajuste-texto ${estado.error ? 'mensaje--error' : ''}" role="status" data-estado-sync>${escapar(textoSync(estado, Date.now()))}</p>
+        <div class="ajuste-botones">
+          <button type="button" class="btn-grande" data-accion="sincronizar" ${estado.sincronizando ? 'disabled' : ''}>${icono('refresh')}<span>Sincronizar ahora</span></button>
+          ${estado.hayRespaldoPrevio ? `<button type="button" class="btn-grande" data-accion="respaldo-previo">${icono('download')}<span>Datos de antes</span></button>` : ''}
+        </div>
+        ${estado.hayRespaldoPrevio ? '<p class="ajuste-texto">“Datos de antes”: lo que tenía este teléfono antes de bajar los datos del servidor por primera vez.</p>' : ''}
+      </section>`;
+}
+
+async function descargarRespaldoPrevio(ctx: Contexto): Promise<void> {
+  const json = await ctx.repos.sync.respaldoPrevio();
+  if (json) exportar(new File([json], 'rutina-antes-de-sincronizar.json', { type: 'application/json' }));
+}
+
 export const pantallaAjustes: Pantalla = async (contenedor, ctx) => {
-  const [{ sesiones, series }, archivo, activa] = await Promise.all([
+  const [{ sesiones, series }, archivo, activa, estadoSync] = await Promise.all([
     ctx.repos.respaldo.contar(),
     crearArchivoRespaldo(ctx),
     ctx.rutinas.activa(),
+    ctx.sync?.estado(),
   ]);
   const tema = temaActual();
   const color = ctx.repos.preferencias.obtener().color;
@@ -143,6 +177,8 @@ export const pantallaAjustes: Pantalla = async (contenedor, ctx) => {
         <input type="file" accept="application/json,.json" class="d-none" data-archivo>
       </section>
 
+      ${seccionSync(estadoSync)}
+
       <p class="version">Versión ${__VERSION_APP__} UTC</p>
     </main>`;
   mensaje = undefined;
@@ -170,6 +206,12 @@ export const pantallaAjustes: Pantalla = async (contenedor, ctx) => {
       exportar(archivo);
     } else if (el.dataset.accion === 'importar') {
       input.click();
+    } else if (el.dataset.accion === 'sincronizar' && ctx.sync) {
+      el.setAttribute('disabled', '');
+      contenedor.querySelector('[data-estado-sync]')!.textContent = 'Sincronizando…';
+      void ctx.sync.sincronizar().then(() => ctx.redibujar());
+    } else if (el.dataset.accion === 'respaldo-previo') {
+      void descargarRespaldoPrevio(ctx);
     }
   });
 };

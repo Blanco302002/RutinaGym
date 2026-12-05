@@ -4,7 +4,7 @@ import 'bootstrap/dist/css/bootstrap.min.css';
 import 'virtual:temas-color.css';
 import './style.css';
 
-import { crearRepositorios } from './datos';
+import { crearClienteSync, crearRepositorios } from './datos';
 import { crearDominio, type Dominio } from './dominio';
 import { dibujarPantalla } from './pantallas';
 import { aplicarTema, seguirSistema } from './tema';
@@ -14,6 +14,7 @@ import type { Contexto } from './ui/contexto';
 import { CoordinadorPantallas } from './ui/coordinador';
 import { indiceDe } from './ui/navbar';
 import { alCambiarRuta, destinoDe, hash, leerRuta, navegar } from './ui/router';
+import { programarSync } from './ui/sincronizacion';
 import { fechaTexto } from './util/fechas';
 
 aplicarTema();
@@ -43,15 +44,25 @@ async function prepararRutinas(dominio: Dominio): Promise<string> {
   return editor;
 }
 
-/** Cuando el dominio avisa que cambiaron datos, las otras pantallas se ponen al día (una vez por tanda). */
+/**
+ * Cuando cambian datos, las otras pantallas se ponen al día (una vez por
+ * tanda). Un cambio hecho acá ya lo dibujó la pantalla actual; uno que llegó
+ * del servidor también la redibuja, salvo con un modal abierto (no se le
+ * cambia la pantalla a quien está cargando una serie).
+ */
 function escucharCambios(dominio: Dominio, coordinador: CoordinadorPantallas): void {
   let pendiente = false;
-  dominio.eventos.suscribir(() => {
+  let delServidor = false;
+  dominio.eventos.suscribir((evento) => {
+    if (evento.tipo === 'datos-sincronizados') delServidor = true;
     if (pendiente) return;
     pendiente = true;
     queueMicrotask(() => {
       pendiente = false;
-      coordinador.redibujarOtras();
+      const todas = delServidor && !document.body.classList.contains('modal-abierto');
+      delServidor = false;
+      if (todas) coordinador.redibujarTodas();
+      else coordinador.redibujarOtras();
     });
   });
 }
@@ -73,12 +84,13 @@ function redibujarAlCambiarDeDia(coordinador: CoordinadorPantallas): void {
 }
 
 async function iniciar(): Promise<void> {
-  const repos = await crearRepositorios();
+  const clienteSync = crearClienteSync();
+  const repos = await crearRepositorios({ registrarCambios: clienteSync !== undefined });
   aplicarColor(repos.preferencias.obtener().color);
   // Pide que el sistema no borre los datos si falta espacio.
   navigator.storage?.persist?.().catch(() => undefined);
 
-  const dominio = crearDominio(repos);
+  const dominio = crearDominio(repos, { clienteSync });
   const hashInicial = await prepararRutinas(dominio);
 
   // Marco de 100dvh con el carrusel y la barra adentro: llegan hasta el borde inferior.
@@ -86,7 +98,7 @@ async function iniciar(): Promise<void> {
   marco.className = 'app-marco';
   app.append(marco);
 
-  const { rutinas, ejercicios, entrenamiento, respaldo } = dominio;
+  const { rutinas, ejercicios, entrenamiento, respaldo, sync } = dominio;
   let ctx: Contexto | undefined;
   const coordinador = new CoordinadorPantallas(
     marco,
@@ -99,6 +111,7 @@ async function iniciar(): Promise<void> {
     ejercicios,
     entrenamiento,
     respaldo,
+    sync,
     redibujar: () => coordinador.redibujarActual(),
     arriba: () => coordinador.arriba(),
   };
@@ -107,6 +120,7 @@ async function iniciar(): Promise<void> {
   redibujarAlCambiarDeDia(coordinador);
   alCambiarRuta(() => void coordinador.mostrar(hashActual()));
   await coordinador.arrancar(hashInicial);
+  if (sync) programarSync(sync, dominio.eventos);
 }
 
 iniciar().catch((error: unknown) => {

@@ -1,6 +1,6 @@
 // Contratos de acceso a datos. La app solo conoce estas interfaces.
-// Hoy las implementa IndexedDB (./indexeddb); un backend futuro solo tiene
-// que implementarlas de nuevo (ej. con fetch a una API) y cambiar ./index.ts.
+// Las implementa IndexedDB (./indexeddb): la app funciona siempre offline.
+// La API se usa para sincronizar (SyncRepository + ClienteSync), no para leer.
 // Todo es async a propósito: así una implementación remota encaja igual.
 
 import type { EstadoCronometro } from '../dominio/cronometro';
@@ -97,6 +97,73 @@ export interface CronometroRepository {
   guardar(estado: EstadoCronometro): void;
 }
 
+// ── Sincronización (fase 3) ─────────────────────────────────
+
+/** Qué se sincroniza: el nombre de cada store (es el mismo "tipo" que usa la API). */
+export type TipoSync = 'ejercicios' | 'rutinas' | 'dias' | 'ejerciciosEnRutina' | 'sesiones' | 'series';
+
+/** Un cambio del teléfono listo para subir: el último estado del registro. */
+export interface CambioSubida {
+  tipo: TipoSync;
+  id: string;
+  borrado: boolean;
+  actualizado: number;
+  /** El registro tal como está guardado (no va en los borrados). */
+  datos?: unknown;
+}
+
+/** Un pendiente leído de la cola: lo que se sube y con qué orden se anotó. */
+export interface PendienteSubida extends CambioSubida {
+  orden: number;
+}
+
+/** Lo que manda el servidor: un registro nuevo o cambiado, o un borrado. */
+export interface CambioRemoto {
+  tipo: TipoSync;
+  id: string;
+  borrado: boolean;
+  datos?: unknown;
+}
+
+export interface EstadoLocalSync {
+  /** null: nunca se sincronizó este teléfono. */
+  cursor: number | null;
+  ultimaSync: number | null;
+}
+
+/** El lado del teléfono de la sincronización: la cola de cambios y el cursor. */
+export interface SyncRepository {
+  estado(): Promise<EstadoLocalSync>;
+  contarPendientes(): Promise<number>;
+  /** Toda la cola, en orden de referencias (lo referenciado primero), con el estado actual de cada registro. */
+  pendientes(): Promise<PendienteSubida[]>;
+  /** Anota todo lo que hay como pendiente (primera vez contra un servidor vacío). */
+  anotarTodo(): Promise<void>;
+  /**
+   * De una vez: saca de la cola lo subido (si no volvió a cambiar), aplica lo
+   * que vino del servidor (salvo lo que tiene un cambio local más nuevo) y
+   * guarda el cursor. Devuelve si cambió algún dato del teléfono.
+   */
+  confirmar(subidos: PendienteSubida[], remotos: CambioRemoto[], cursor: number, ahora: number): Promise<boolean>;
+  /** Primera vez contra un servidor con datos: el teléfono queda igual al servidor. */
+  reemplazarTodo(remotos: CambioRemoto[], cursor: number, ahora: number): Promise<void>;
+  /** Copia de lo que había antes de reemplazarlo (JSON de un respaldo). */
+  guardarRespaldoPrevio(json: string): Promise<void>;
+  respaldoPrevio(): Promise<string | undefined>;
+}
+
+/** El otro lado: la API. La implementa `fetch` en la app y un servidor falso en los tests. */
+export interface ClienteSync {
+  sincronizar(pedido: { desde: number | null; cambios: CambioSubida[] }): Promise<RespuestaSync>;
+}
+
+export interface RespuestaSync {
+  hasta: number;
+  cambios: CambioRemoto[];
+  rechazados: { tipo: TipoSync; id: string; motivo: string; actual?: unknown }[];
+  servidorVacio: boolean;
+}
+
 export interface Repositorios {
   ejercicios: EjercicioRepository;
   rutinas: RutinaRepository;
@@ -107,4 +174,5 @@ export interface Repositorios {
   respaldo: RespaldoRepository;
   preferencias: PreferenciasRepository;
   cronometro: CronometroRepository;
+  sync: SyncRepository;
 }

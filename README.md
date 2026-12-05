@@ -9,7 +9,13 @@ App de rutina de gimnasio. Registra peso y repeticiones de cada serie y muestra 
 | [`docs/`](docs/) | [Arquitectura](docs/arquitectura.md) y decisiones de diseño ([`docs/adr/`](docs/adr/)) |
 | `docker-compose.yml` | Postgres para desarrollo |
 
-Por ahora la app no usa la API: la sincronización llega en la fase 3.
+La app guarda todo en el teléfono y, si se compila con `VITE_API_URL`, sincroniza con la API cuando hay conexión ([ADR 0007](docs/adr/0007-sincronizacion.md)). La versión publicada todavía no la usa: se prende cuando haya login (fase 4) y la API esté publicada (fase 5).
+
+Para probarla en local: `docker compose up -d`, la API con el perfil `local` (ver [`backend/README.md`](backend/README.md)) y en `frontend/.env.development.local`:
+
+```bash
+VITE_API_URL=http://localhost:8080
+```
 
 ## Comandos del frontend
 
@@ -68,4 +74,4 @@ Todo dentro de `frontend/`:
 | `src/temas-color.ts` | Temas de color (único lugar donde se definen) |
 | `tests/` | Tests con Vitest + fake-indexeddb: reglas, casos borde (fechas, límites, nombres raros, respaldos rotos, rutas raras, XSS), repositorios y migración |
 
-El resto de la app solo usa las interfaces de `src/datos/repositorios.ts` (ver [arquitectura](docs/arquitectura.md)). En la fase 3, una implementación que habla con la API cumple esas mismas interfaces y se elige en `crearRepositorios()` (`src/datos/index.ts`).
+El resto de la app solo usa las interfaces de `src/datos/repositorios.ts` (ver [arquitectura](docs/arquitectura.md)). Los datos se leen siempre de IndexedDB; la API solo se usa para sincronizar (`SyncService` en `src/dominio/sync.ts`).

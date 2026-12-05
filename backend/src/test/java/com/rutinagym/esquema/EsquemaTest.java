@@ -248,6 +248,22 @@ class EsquemaTest {
   }
 
   @Test
+  void loQueCambioDesdeUnCursorEsSoloDelUsuarioEIncluyeBorrados() {
+    long cursor = changeSeq("press");
+    guardar(ejercicios, new Ejercicio(OTRO_USUARIO, "remo", "Remo"));
+    guardar(ejercicios, new Ejercicio(USUARIO, "remo", "Remo"));
+    ejercicios.buscar(USUARIO, "press").orElseThrow().borrar(AHORA);
+    em.flush();
+    em.clear();
+
+    var cambiadas = ejercicios.cambiadasDesde(USUARIO, cursor);
+    assertThat(cambiadas).extracting(Ejercicio::getId).containsExactly("remo", "press"); // en el orden del cursor
+    assertThat(cambiadas.get(1).borrada()).isTrue();
+    assertThat(cambiadas.get(1).getChangeSeq()).isGreaterThan(cambiadas.get(0).getChangeSeq());
+    assertThat(ejercicios.cambiadasDesde(USUARIO, cambiadas.get(1).getChangeSeq())).isEmpty();
+  }
+
+  @Test
   void tecnicaYCompletadosIdaYVuelta() {
     guardar(sesiones, new Sesion(USUARIO, "s2")
         .cambiar(DIA, 1, "Espalda 💪", null, null, Map.of("press", "bien", "remo", "dudosa"), List.of("press", "remo"), 7L));
